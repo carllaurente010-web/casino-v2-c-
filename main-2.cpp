@@ -3992,7 +3992,7 @@ void Game::drawIcon(int game, float cx, float cy, float r) {
         break;
     }
     case 5: {
-        const char* symbols[3]={"7","★","◆"};
+        const char* symbols[3]={"7","*","+"};
         for(int i=0;i<3;++i){float x=cx-r*.83f+i*r*.58f;g.fillRect({x,cy-r*.58f,r*.52f,r*1.16f},Color{240,244,255,255});g.glowRect({x,cy-r*.58f,r*.52f,r*1.16f},Palette::Gold,.5f);g.strokeRect({x,cy-r*.58f,r*.52f,r*1.16f},Palette::Gold);g.textCentered(symbols[(i+(int)(t*2)%3)%3],x+r*.26f,cy-r*.12f,r*.42f,Color{25,35,60,255});}
         break;
     }
