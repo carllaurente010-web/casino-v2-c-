@@ -3582,7 +3582,7 @@ void GameManager::draw(float time) {
         std::string h1 = m_game->hint1(), h2 = m_game->hint2();
         m_r.textCentered(h1, cx, cy - 30.0f, fitText(h1.size(), w, 24.0f), Palette::White);
         m_r.textCentered(h2, cx, cy + 6.0f, fitText(h2.size(), w, 24.0f), Palette::White);
-        m_r.textCentered("TABLE SESSION  •  PRACTICE MODE", cx, cy + 56.0f, 19, Palette::Gold);
+        m_r.textCentered("CASINO TABLE  •  COMPLIMENTARY CHIPS", cx, cy + 56.0f, 19, Palette::Gold);
         float blink = 0.55f + 0.45f * std::sin(time * 5.0f);
         m_r.textCentered("TAP TO START", cx, cy + 100.0f, 32, {255, 205, 70, (Uint8)(255 * blink)});
     } else if (m_state == State::Paused) {
@@ -3600,8 +3600,8 @@ void GameManager::draw(float time) {
             m_r.textCentered("SESSION COMPLETE", cx, cy - 130.0f, 34, Palette::Gold, 1.2f);
         }
         m_r.textCentered("TABLE CLOSED", cx, cy - 56.0f, 22, Palette::Purple);
-        m_r.textCentered("+" + std::to_string(m_res.xp) + " XP     +" + std::to_string(m_res.credits) + " CREDITS", cx, cy - 12.0f, 24, Palette::Cyan);
-        if (m_res.leveled) m_r.textCentered("LEVEL UP! NOW LEVEL " + std::to_string(m_res.level) + "  (+25 CREDITS)", cx, cy + 28.0f, 24, Neon::Green);
+        m_r.textCentered("+" + std::to_string(m_res.xp) + " XP     +" + std::to_string(m_res.credits) + " TABLE CHIPS", cx, cy - 12.0f, 24, Palette::Cyan);
+        if (m_res.leveled) m_r.textCentered("LEVEL UP! NOW LEVEL " + std::to_string(m_res.level) + "  (+25 CHIPS)", cx, cy + 28.0f, 24, Neon::Green);
         if (m_stateTime >= 0.6f) { m_againBtn.draw(m_r, 1.0f, time); m_menuBtn.draw(m_r, 1.0f, time); }
     }
 }
