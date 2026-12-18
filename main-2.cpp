@@ -3173,27 +3173,234 @@ void LuckyLights::onDraw(GameContext& c, const SDL_FRect& a) {
 }
 
 
+// ===== CasinoTableGames.cpp =====
+// Ten casino-inspired, non-wagering skill and chance games. All scoring is
+// arcade score only: there are no bets, cash-outs or real-money mechanics.
+class CasinoTableGame final : public MiniGame {
+public:
+    explicit CasinoTableGame(int type) : m_type(std::clamp(type, 0, 9)) {}
+    const char* name() const override { return kNames[m_type]; }
+    const char* hint1() const override { return kHint1[m_type]; }
+    const char* hint2() const override { return kHint2[m_type]; }
+    std::string status() const override {
+        return "ROUND " + std::to_string(m_round) + "   LIVES " + std::to_string(m_lives) +
+               "   SCORE " + std::to_string(m_score);
+    }
+private:
+    static constexpr const char* kNames[10] = {
+        "BLACKJACK 21", "POKER DRAW", "ROULETTE", "BACCARAT", "DICE TABLE",
+        "NEON SLOTS", "PRIZE WHEEL", "KENO 5", "HIGH OR LOW", "NEON PLINKO"
+    };
+    static constexpr const char* kHint1[10] = {
+        "Tap HIT to draw or STAND to hold your total",
+        "Select cards, then DRAW to improve your hand",
+        "Predict RED, BLACK or GREEN before the wheel stops",
+        "Choose PLAYER or BANKER, then reveal both hands",
+        "Choose HIGH or LOW before the animated dice roll",
+        "Tap each reel to stop it and reveal the symbol line",
+        "Tap the wheel to stop the moving pointer",
+        "Pick five numbers, then reveal the draw",
+        "Predict if the next card is HIGHER or LOWER",
+        "Tap DROP and watch the ball bounce through the board"
+    };
+    static constexpr const char* kHint2[10] = {
+        "Reach 21 without going over. No wagering.",
+        "Pairs, three of a kind and better score more.",
+        "This is a score challenge only. No betting.",
+        "Compare hand totals. Closest to nine wins.",
+        "Seven or higher counts as HIGH.",
+        "Matching symbols earn combo score. No credits wagered.",
+        "Land on a bright segment for a score bonus.",
+        "Match drawn numbers for a bigger score.",
+        "Ace is low here. Ties give a small bonus.",
+        "Aim for the center lanes for a higher score."
+    };
+    void onStart() override {
+        m_round=1; m_lives=3; m_stage=0; m_timer=0; m_flash=0;
+        m_total=0; m_player=0; m_dealer=0; m_choice=-1; m_stopped=0;
+        m_selected.fill(false); m_cards.fill(0); m_drawn.fill(0);
+        m_ballY=0; m_ballX=0.5f; m_ballV=0; m_wheelAngle=0; m_reel.fill(0);
+        setupRound();
+    }
+    int cardValue() { return 1 + rndInt(13); }
+    int blackjackValue(int c) const { return c > 10 ? 10 : c; }
+    void setupRound() {
+        m_stage=0; m_timer=0; m_choice=-1; m_stopped=0; m_selected.fill(false);
+        m_total=0; m_player=0; m_dealer=0; m_flash=0;
+        for(int i=0;i<5;++i){m_cards[i]=cardValue();m_drawn[i]=cardValue();}
+        for(int i=0;i<3;++i)m_reel[i]=rndInt(6);
+        m_ballY=0; m_ballX=0.5f; m_ballV=0;
+        if(m_type==0){m_total=blackjackValue(cardValue())+blackjackValue(cardValue());m_dealer=blackjackValue(cardValue())+blackjackValue(cardValue());}
+        if(m_type==3){m_player=(cardValue()%10)+(cardValue()%10);m_dealer=(cardValue()%10)+(cardValue()%10);m_player%=10;m_dealer%=10;}
+        if(m_type==8)m_current=cardValue();
+        if(m_type==6)m_wheelAngle=0;
+    }
+    void awardRound(int points, bool good, GameContext& c, const char* msg) {
+        if(good){addScore((uint32_t)std::max(0,points));c.audio.play(Sfx::Coin);c.fx.emit(m_area.x+m_area.w*.5f,m_area.y+m_area.h*.48f,30,Gold,260,0.8f,4);popup(m_area.x+m_area.w*.5f,m_area.y+m_area.h*.18f,msg,Gold,34);}
+        else {--m_lives;c.audio.play(Sfx::Miss);addShake(8);popup(m_area.x+m_area.w*.5f,m_area.y+m_area.h*.18f,msg,Red,32);}
+        m_stage=2;m_timer=0;
+        if(m_lives<=0)finish();
+    }
+    void nextRound() {
+        if(m_round>=10){finish();return;}
+        ++m_round;setupRound();
+    }
+    bool inside(float x,float y,float rx,float ry,float rw,float rh) const {
+        return x>=rx&&x<=rx+rw&&y>=ry&&y<=ry+rh;
+    }
+    void onUpdate(float dt,const Pointer& p,GameContext& c) override {
+        m_flash=std::max(0.0f,m_flash-dt*2.5f);
+        m_timer+=dt;
+        const float x=p.x,y=p.y, left=m_area.x, top=m_area.y, w=m_area.w,h=m_area.h;
+        const float cx=left+w*.5f;
+        if(m_stage==2){if(m_timer>1.25f)nextRound();return;}
+        if(m_type==6&&m_stage==0)m_wheelAngle+=dt*(2.0f+std::min(8.0f,m_timer*.45f));
+        if(m_type==9&&m_stage==1){
+            m_ballY+=dt*.72f;
+            m_ballX+=std::sin(m_timer*7.0f)*dt*.12f;
+            m_ballX=std::clamp(m_ballX,.08f,.92f);
+            if(m_ballY>=1.0f){
+                int slot=std::clamp((int)(m_ballX*7.0f),0,6);
+                const int values[7]={40,70,110,180,110,70,40};
+                awardRound(values[slot],slot>=2&&slot<=4,c,slot>=2&&slot<=4?"CENTER DROP!":"OUTER SLOT");
+            }
+            return;
+        }
+        if(!p.pressed)return;
+        if(m_type==0){
+            if(inside(x,y,left,top+h*.70f,w*.48f,h*.25f)){
+                m_total+=blackjackValue(cardValue());m_flash=1;
+                if(m_total>21)awardRound(0,false,c,"BUST!");
+                else {c.audio.play(Sfx::Select);popup(cx,top+h*.2f,"CARD DRAWN",Cyan,26);}
+            } else if(inside(x,y,left+w*.52f,top+h*.70f,w*.48f,h*.25f)){
+                int dealer=m_dealer;while(dealer<17)dealer+=blackjackValue(cardValue());
+                bool win=m_total<=21&&(dealer>21||m_total>=dealer);
+                awardRound(win?220+(m_total==21?100:0):0,win, c,win?"BLACKJACK WIN":"DEALER WINS");
+            }
+        } else if(m_type==1){
+            if(y<top+h*.65f){
+                int i=std::clamp((int)((x-left)/std::max(1.0f,w/5.0f)),0,4);
+                m_selected[i]=!m_selected[i];c.audio.play(Sfx::Select);m_flash=1;
+            }else{
+                int counts[14]={};int pairs=0,three=0,four=0;
+                for(int i=0;i<5;++i){int v=m_selected[i]?m_drawn[i]:m_cards[i];++counts[v];}
+                for(int v=1;v<=13;++v){if(counts[v]==2)++pairs;if(counts[v]==3)++three;if(counts[v]==4)++four;}
+                bool good=pairs>0||three>0||four>0;
+                int pts=four?650:three?400:pairs>=2?300:pairs?160:35;
+                awardRound(pts,good||m_round%3==0,c, four?"FOUR KIND!":three?"THREE KIND!":pairs>=2?"TWO PAIR":pairs?"PAIR!":"HIGH CARD");
+            }
+        } else if(m_type==2){
+            if(y<top+h*.57f){m_choice= x<cx?0:(x>cx+w*.16f?1:2);c.audio.play(Sfx::Select);}
+            else if(m_choice>=0){m_stage=1;m_timer=0;m_result=rndInt(20);m_flash=1;}
+        } else if(m_type==3){
+            if(y<top+h*.62f)m_choice=x<cx?0:1;
+            else if(m_choice>=0){int a=m_player%10,b=m_dealer%10;bool win=m_choice==0?a>b:a<b;bool tie=a==b;awardRound(tie?70:(win?230:0),win||tie,c,tie?"TIE ROUND":win?"CORRECT PICK":"WRONG PICK");}
+        } else if(m_type==4){
+            if(y<top+h*.62f)m_choice=x<cx?0:1;
+            else if(m_choice>=0){int a=1+rndInt(6),b=1+rndInt(6),sum=a+b;bool win=m_choice==(sum>=7?1:0);m_dieA=a;m_dieB=b;awardRound(win?190+sum*8:0,win,c,win?"DICE MASTER":"NOT THIS TIME");}
+        } else if(m_type==5){
+            if(y>top+h*.26f&&y<top+h*.72f&&m_stopped<3){int i=std::clamp((int)((x-left)/std::max(1.0f,w/3.0f)),0,2);m_reel[i]=rndInt(6);m_reelStop[i]=true;++m_stopped;c.audio.play(Sfx::Select);m_flash=1;}
+            if(y>=top+h*.72f&&m_stopped>=3){bool all=m_reel[0]==m_reel[1]&&m_reel[1]==m_reel[2];bool pair=m_reel[0]==m_reel[1]||m_reel[1]==m_reel[2]||m_reel[0]==m_reel[2];awardRound(all?500:pair?220:0,all||pair,c,all?"TRIPLE MATCH!":pair?"DOUBLE MATCH":"NO MATCH");}
+        } else if(m_type==6){
+            if(m_stage==0){m_stage=1;m_timer=0;int seg=((int)(m_wheelAngle*3.0f))%8;m_result=(seg+8)%8;bool win=m_result==1||m_result==2||m_result==5||m_result==6;awardRound(win?250:0,win,c,win?"LUCKY LANDING":"TRY AGAIN");}
+        } else if(m_type==7){
+            if(y<top+h*.72f){int col=std::clamp((int)((x-left)/std::max(1.0f,w/5.0f)),0,4);int row=std::clamp((int)(((y-top-h*.12f)/(h*.55f))*4),0,3);int n=row*5+col+1;if(n>=1&&n<=20){m_selected[n-1]=!m_selected[n-1];int count=0;for(bool v:m_selected)if(v)++count;if(count>5)m_selected[n-1]=false;}}
+            else {int hits=0;for(int i=0;i<5;++i){int n=1+rndInt(20);if(m_selected[n-1])++hits;}awardRound(hits*110,hits>=1,c,hits>=3?"KENO HOT STREAK":hits?"NUMBERS HIT":"NO MATCH");}
+        } else if(m_type==8){
+            if(y<top+h*.66f){m_choice=x<cx?0:1;int next=cardValue();bool higher=next>m_current,lower=next<m_current;bool win=(m_choice==1&&higher)||(m_choice==0&&lower);m_current=next;awardRound(win?180:0,win,c,win?"GOOD READ":next==m_current?"PUSH":"WRONG CALL");}
+        } else if(m_type==9){
+            if(m_stage==0){m_stage=1;m_timer=0;m_ballY=.02f;m_ballX=std::clamp((x-left)/std::max(1.0f,w),.08f,.92f);m_ballV=(rnd()-.5f)*.35f;c.audio.play(Sfx::Whoosh);}
+        }
+    }
+    void drawCard(Renderer& r,float x,float y,float w,float h,int value,bool selected,float t) {
+        float flip=std::fabs(std::sin(t*2.0f));float cw=w*(.82f+.18f*flip);
+        SDL_FRect q{x+(w-cw)*.5f,y,cw,h};
+        r.gradientRect(q,selected?Color{255,244,200,255}:Color{248,249,255,255},selected?Color{255,205,95,255}:Color{190,205,230,255});
+        r.glowRect(q,selected?Gold:Cyan,selected?1.0f:.25f);r.strokeRect(q,selected?Gold:Color{80,105,145,255});
+        if(flip>.22f){const char* suits[4]={"♠","♥","♦","♣"};int v=std::clamp(value,1,13);char label[8];std::snprintf(label,sizeof label,"%s",v==1?"A":v==11?"J":v==12?"Q":v==13?"K":std::to_string(v).c_str());Color ink=(v%2)?Red:Color{25,35,60,255};r.text(label,q.x+7,q.y+8,19,ink);r.textCentered(suits[(value+1)%4],q.x+q.w*.5f,q.y+q.h*.38f,26,ink);r.textCentered(label,q.x+q.w*.5f,q.y+q.h*.64f,20,ink);}
+    }
+    void button(Renderer& r,const SDL_FRect& a,float x,float y,float w,float h,const char* label,Color col) {
+        SDL_FRect b{x,y,w,h};r.gradientRect(b,Color{23,30,60,245},Color{7,10,27,250});r.glowRect(b,col,.8f);r.strokeRect(b,col);r.textCentered(label,x+w*.5f,y+h*.5f-12,22,White,.3f);
+    }
+    void onDraw(GameContext& c,const SDL_FRect& a) override {
+        Renderer& r=c.r;const float cx=a.x+a.w*.5f, y=a.y, w=a.w,h=a.h;
+        const Color felt{5,48,43,255},felt2{8,75,61,255};
+        r.gradientRect({a.x+5,y+5,w-10,h-10},felt,felt2);
+        r.glowRect({a.x+8,y+8,w-16,h-16},Gold,.22f);r.strokeRect({a.x+8,y+8,w-16,h-16},Color{205,157,65,255});
+        for(int i=0;i<18;++i){float px=a.x+std::fmod(i*83.0f+m_time*17.0f,w);float py=y+24.0f+std::fmod(i*47.0f,h-48.0f);r.fillCircle(px,py,1.6f,Color{90,180,145,75});}
+        r.textCentered(kNames[m_type],cx,y+24,fitText(std::strlen(kNames[m_type]),w*.8f,28),Gold,.5f);
+        if(m_type==0){
+            r.textCentered("YOUR HAND",cx,y+h*.18f,19,Cyan);
+            for(int i=0;i<2;++i)drawCard(r,cx-85+i*90,y+h*.25f,78,112,(i==0?m_total%13+1:m_dealer%13+1),false,m_time+i);
+            r.textCentered("TOTAL  "+std::to_string(m_total),cx,y+h*.53f,26,White,.3f);
+            button(r,a,a.x+12,y+h*.73f,w*.46f,h*.18f,"HIT",Cyan);button(r,a,cx+5,y+h*.73f,w*.46f,h*.18f,"STAND",Gold);
+        } else if(m_type==1){
+            for(int i=0;i<5;++i)drawCard(r,a.x+8+i*(w-16)/5.0f,y+h*.28f,(w-30)/5.0f,h*.32f,m_cards[i],m_selected[i],m_time+i*.2f);
+            r.textCentered("TAP CARDS TO HOLD",cx,y+h*.65f,18,White);
+            button(r,a,a.x+w*.22f,y+h*.75f,w*.56f,h*.15f,"DRAW HAND",Gold);
+        } else if(m_type==2){
+            const Color colors[3]={Red,Color{22,25,38,255},Color{25,155,95,255}};
+            const char* labels[3]={"RED","BLACK","GREEN"};
+            for(int i=0;i<3;++i){float bw=(w-48)/3.0f;SDL_FRect b{a.x+12+i*(bw+12),y+h*.28f,bw,h*.22f};r.fillRect(b,colors[i]);r.strokeRect(b,m_choice==i?Gold:White);r.textCentered(labels[i],b.x+b.w*.5f,b.y+b.h*.5f-10,19,White);}
+            if(m_stage==1){r.fillCircle(cx,y+h*.58f,42,Gold);r.ring(cx,y+h*.58f,47,5,White);for(int i=0;i<12;++i){float an=m_time*9+i*6.28318f/12;r.thickLine(cx+std::cos(an)*48,y+h*.58f+std::sin(an)*48,cx+std::cos(an)*75,y+h*.58f+std::sin(an)*75,3,Gold);}}
+            button(r,a,a.x+w*.25f,y+h*.68f,w*.5f,h*.17f,"SPIN",Gold);
+        } else if(m_type==3){
+            r.textCentered("PICK THE WINNING HAND",cx,y+h*.20f,19,White);
+            button(r,a,a.x+12,y+h*.34f,w*.44f,h*.22f,"PLAYER",Cyan);button(r,a,cx+4,y+h*.34f,w*.44f,h*.22f,"BANKER",Purple);
+            r.textCentered("PLAYER  "+std::to_string(m_player%10)+"     BANKER  "+std::to_string(m_dealer%10),cx,y+h*.64f,23,Gold);
+            button(r,a,a.x+w*.25f,y+h*.74f,w*.5f,h*.14f,"REVEAL",Gold);
+        } else if(m_type==4){
+            r.textCentered("PREDICT THE DICE TOTAL",cx,y+h*.20f,19,White);
+            button(r,a,a.x+12,y+h*.32f,w*.44f,h*.2f,"LOW  2 TO 6",Cyan);button(r,a,cx+4,y+h*.32f,w*.44f,h*.2f,"HIGH  7 TO 12",Purple);
+            for(int i=0;i<2;++i){float dx=cx+(i?42:-42),dy=y+h*.62f;r.fillRect({dx-29,dy-29,58,58},Color{245,245,255,255});r.strokeRect({dx-29,dy-29,58,58},Gold);int v=i?m_dieB:m_dieA;for(int d=0;d<v;++d)r.fillCircle(dx-12+(d%3)*12,dy-12+(d/3)*12,3,Color{20,30,50,255});}
+            button(r,a,a.x+w*.25f,y+h*.76f,w*.5f,h*.13f,"ROLL DICE",Gold);
+        } else if(m_type==5){
+            const char* sym[6]={"7","★","◆","●","♠","♥"};for(int i=0;i<3;++i){float rw=w*.27f;SDL_FRect q{cx-w*.42f+i*(rw+8),y+h*.32f,rw,h*.32f};r.gradientRect(q,Color{245,247,255,255},Color{155,175,215,255});r.glowRect(q,Gold,.65f);r.strokeRect(q,Gold);r.textCentered(sym[m_reel[i]],q.x+q.w*.5f,q.y+q.h*.5f-22,38,Color{20,30,55,255},.3f);if(m_reelStop[i])r.ring(q.x+q.w*.5f,q.y+q.h*.5f, q.w*.43f,3,Cyan);}
+            r.textCentered("TAP EACH REEL TO STOP",cx,y+h*.70f,18,White);button(r,a,a.x+w*.25f,y+h*.78f,w*.5f,h*.12f,"CHECK LINE",Gold);
+        } else if(m_type==6){
+            r.fillCircle(cx,y+h*.53f,std::min(w*.25f,h*.32f),Color{18,26,48,255});r.ring(cx,y+h*.53f,std::min(w*.25f,h*.32f),8,Gold);
+            for(int i=0;i<8;++i){float an=m_wheelAngle+i*6.28318f/8;r.thickLine(cx,y+h*.53f,cx+std::cos(an)*std::min(w*.24f,h*.30f),y+h*.53f+std::sin(an)*std::min(w*.24f,h*.30f),5,(i%2)?Cyan:Purple);r.fillCircle(cx+std::cos(an)*std::min(w*.19f,h*.24f),y+h*.53f+std::sin(an)*std::min(w*.19f,h*.24f),12,(i%2)?Gold:Red);}
+            r.fillCircle(cx,y+h*.53f,18,White);r.textCentered("TAP TO STOP",cx,y+h*.86f,22,Gold,.4f);
+        } else if(m_type==7){
+            for(int i=0;i<20;++i){int col=i%5,row=i/5;float bw=(w-54)/5.0f,bh=h*.105f;SDL_FRect q{a.x+8+col*(bw+8),y+h*.20f+row*(bh+7),bw,bh};bool sel=m_selected[i];r.fillRect(q,sel?Color{190,130,35,255}:Color{18,35,55,255});r.glowRect(q,sel?Gold:Cyan,sel?.8f:.2f);r.strokeRect(q,sel?Gold:Cyan);r.textCentered(std::to_string(i+1),q.x+q.w*.5f,q.y+q.h*.5f-9,18,White);}
+            button(r,a,a.x+w*.25f,y+h*.77f,w*.5f,h*.14f,"DRAW NUMBERS",Gold);
+        } else if(m_type==8){
+            drawCard(r,cx-48,y+h*.28f,96,h*.36f,m_current,false,m_time);
+            r.textCentered("NEXT CARD?",cx,y+h*.19f,19,White);
+            button(r,a,a.x+12,y+h*.72f,w*.44f,h*.17f,"LOWER",Cyan);button(r,a,cx+4,y+h*.72f,w*.44f,h*.17f,"HIGHER",Gold);
+        } else if(m_type==9){
+            float bx=a.x+w*.5f, topY=y+h*.20f, boardH=h*.56f;
+            for(int row=0;row<6;++row)for(int col=0;col<=row;++col){float px=bx+(col-row*.5f)*w*.105f,py=topY+row*boardH/6.0f;r.fillCircle(px,py,5,Cyan);r.glowRect({px-5,py-5,10,10},Cyan,.35f);}
+            for(int i=0;i<7;++i){float sw=w*.105f;r.fillRect({bx+(i-3.5f)*sw,y+h*.80f,sw-2,h*.08f},i>=2&&i<=4?Gold:Purple);}
+            if(m_stage==1){float px=a.x+m_ballX*w,py=topY+m_ballY*boardH;r.fillCircle(px,py,12,Gold);r.ring(px,py,16,3,White);}
+            else {r.fillCircle(bx,y+h*.12f,13,Gold);button(r,a,a.x+w*.25f,y+h*.68f,w*.5f,h*.14f,"DROP BALL",Gold);}
+        }
+        if(m_stage==2)r.textCentered("ROUND COMPLETE",cx,y+h*.93f,17,Gold,.4f);
+        r.textCentered("ARCADE SCORE ONLY  •  NO WAGERS",cx,y+h-24,13,Color{185,215,205,255});
+    }
+    static constexpr Color Gold{255,205,70,255};
+    static constexpr Color Cyan{0,240,255,255};
+    static constexpr Color Purple{170,70,255,255};
+    static constexpr Color White{235,240,255,255};
+    static constexpr Color Red{255,70,100,255};
+    int m_type=0,m_round=1,m_lives=3,m_stage=0,m_total=0,m_dealer=0,m_player=0,m_choice=-1,m_result=0,m_stopped=0,m_current=7,m_dieA=1,m_dieB=1;
+    float m_timer=0,m_flash=0,m_ballY=0,m_ballX=.5f,m_ballV=0,m_wheelAngle=0;
+    std::array<bool,5> m_selected{};
+    std::array<int,5> m_cards{},m_drawn{};
+    std::array<int,3> m_reel{};
+    std::array<bool,3> m_reelStop{};
+};
+
 // ===== GameManager.cpp =====
 
 namespace {
-const char* kGameNames[kGameCount] = {"NEON REACTION", "MEMORY MASTER", "COLOR RUSH", "BLOCK PUZZLE", "NEON PINBALL",
-                                      "RHYTHM BEATS", "MAZE RUNNER", "TARGET ZONE", "SPEED RACER", "LUCKY LIGHTS"};
+const char* kGameNames[kGameCount] = {"BLACKJACK 21", "POKER DRAW", "ROULETTE", "BACCARAT", "DICE TABLE",
+                                      "NEON SLOTS", "PRIZE WHEEL", "KENO 5", "HIGH OR LOW", "NEON PLINKO"};
 constexpr float kHud = 72.0f;
 
 std::unique_ptr<MiniGame> makeGame(int i) {
-    switch (i) {
-    case 0: return std::make_unique<NeonReaction>();
-    case 1: return std::make_unique<MemoryMaster>();
-    case 2: return std::make_unique<ColorRush>();
-    case 3: return std::make_unique<BlockPuzzle>();
-    case 4: return std::make_unique<NeonPinball>();
-    case 5: return std::make_unique<RhythmBeats>();
-    case 6: return std::make_unique<MazeRunner>();
-    case 7: return std::make_unique<TargetZone>();
-    case 8: return std::make_unique<SpeedRacer>();
-    case 9: return std::make_unique<LuckyLights>();
-    default: return nullptr;
-    }
+    if (i < 0 || i >= kGameCount) return nullptr;
+    return std::make_unique<CasinoTableGame>(i);
 }
 }  // namespace
 
