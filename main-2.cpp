@@ -3296,8 +3296,8 @@ private:
                 awardRound(pts,good||m_round%3==0,c, four?"FOUR KIND!":three?"THREE KIND!":pairs>=2?"TWO PAIR":pairs?"PAIR!":"HIGH CARD");
             }
         } else if(m_type==2){
-            if(y<top+h*.57f){m_choice= x<cx?0:(x>cx+w*.16f?1:2);c.audio.play(Sfx::Select);}
-            else if(m_choice>=0){m_stage=1;m_timer=0;m_result=rndInt(20);m_flash=1;}
+            if(y<top+h*.57f){m_choice=std::clamp((int)(((x-left)/std::max(1.0f,w))*3.0f),0,2);c.audio.play(Sfx::Select);}
+            else if(m_choice>=0){m_stage=1;m_timer=0;m_result=rndInt(38);m_flash=1;}
         } else if(m_type==3){
             if(y<top+h*.62f)m_choice=x<cx?0:1;
             else if(m_choice>=0){int a=m_player%10,b=m_dealer%10;bool win=m_choice==0?a>b:a<b;bool tie=a==b;awardRound(tie?70:(win?230:0),win||tie,c,tie?"TIE ROUND":win?"CORRECT PICK":"WRONG PICK");}
