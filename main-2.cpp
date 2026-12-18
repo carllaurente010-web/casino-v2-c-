@@ -3323,7 +3323,7 @@ private:
         SDL_FRect q{x+(w-cw)*.5f,y,cw,h};
         r.gradientRect(q,selected?Color{255,244,200,255}:Color{248,249,255,255},selected?Color{255,205,95,255}:Color{190,205,230,255});
         r.glowRect(q,selected?Gold:Cyan,selected?1.0f:.25f);r.strokeRect(q,selected?Gold:Color{80,105,145,255});
-        if(flip>.22f){const char* suits[4]={"♠","♥","♦","♣"};int v=std::clamp(value,1,13);char label[8];std::snprintf(label,sizeof label,"%s",v==1?"A":v==11?"J":v==12?"Q":v==13?"K":std::to_string(v).c_str());Color ink=(v%2)?Red:Color{25,35,60,255};r.text(label,q.x+7,q.y+8,19,ink);r.textCentered(suits[(value+1)%4],q.x+q.w*.5f,q.y+q.h*.38f,26,ink);r.textCentered(label,q.x+q.w*.5f,q.y+q.h*.64f,20,ink);}
+        if(flip>.22f){const char* suits[4]={"S","H","D","C"};int v=std::clamp(value,1,13);char label[8];std::snprintf(label,sizeof label,"%s",v==1?"A":v==11?"J":v==12?"Q":v==13?"K":std::to_string(v).c_str());Color ink=(v%2)?Red:Color{25,35,60,255};r.text(label,q.x+7,q.y+8,19,ink);r.textCentered(suits[(value+1)%4],q.x+q.w*.5f,q.y+q.h*.38f,26,ink);r.textCentered(label,q.x+q.w*.5f,q.y+q.h*.64f,20,ink);}
     }
     void button(Renderer& r,const SDL_FRect& a,float x,float y,float w,float h,const char* label,Color col) {
         SDL_FRect b{x,y,w,h};r.gradientRect(b,Color{23,30,60,245},Color{7,10,27,250});r.glowRect(b,col,.8f);r.strokeRect(b,col);r.textCentered(label,x+w*.5f,y+h*.5f-12,22,White,.3f);
@@ -3382,7 +3382,7 @@ private:
             else {r.fillCircle(bx,y+h*.12f,13,Gold);button(r,a,a.x+w*.25f,y+h*.68f,w*.5f,h*.14f,"DROP BALL",Gold);}
         }
         if(m_stage==2)r.textCentered("ROUND COMPLETE",cx,y+h*.93f,17,Gold,.4f);
-        r.textCentered("ARCADE SCORE ONLY  •  NO WAGERS",cx,y+h-24,13,Color{185,215,205,255});
+        r.textCentered("ARCADE SCORE ONLY  |  NO WAGERS",cx,y+h-24,13,Color{185,215,205,255});
     }
     static constexpr Color Gold{255,205,70,255};
     static constexpr Color Cyan{0,240,255,255};
@@ -3968,65 +3968,45 @@ void Game::drawProfile(const SDL_FRect& s) {
 }
 
 void Game::drawIcon(int game, float cx, float cy, float r) {
-    Renderer& g = m_renderer;
-    float t = m_time;
-    switch (game) {
-    case 0: {
-        float k = std::fmod(t * 0.8f, 1.0f);
-        g.ring(cx, cy, r * (0.4f + 0.6f * k), 4, Neon::alpha(Palette::Cyan, 255 * (1 - k)));
-        g.fillCircle(cx, cy, r * 0.35f, Palette::Cyan);
+    Renderer& g=m_renderer;
+    const float t=m_time;
+    auto card=[&](float x,float y,float w,float h,Color c){
+        SDL_FRect q{x,y,w,h};g.gradientRect(q,Color{245,248,255,255},Color{165,185,220,255});
+        g.glowRect(q,c,.45f);g.strokeRect(q,c);
+    };
+    switch(game){
+    case 0: case 1: case 3: case 8: {
+        card(cx-r*.65f,cy-r*.65f,r*.78f,r*1.3f,Palette::Cyan);
+        card(cx-r*.05f,cy-r*.65f,r*.78f,r*1.3f,game==1?Palette::Gold:Palette::Purple);
+        g.textCentered(game==0?"21":game==3?"B":game==8?"?":"A",cx,cy-r*.15f,r*.55f,Color{20,35,60,255});
         break;
     }
-    case 1: {
-        int lit = (int)(t * 2.0f) % 4;
-        const Color cs[4] = {Palette::Cyan, Palette::Purple, Palette::Gold, Neon::Magenta};
-        for (int i = 0; i < 4; ++i)
-            g.fillRect({cx - r * 0.75f + (float)(i % 2) * r * 0.8f, cy - r * 0.75f + (float)(i / 2) * r * 0.8f, r * 0.7f, r * 0.7f}, Neon::scale(cs[i], i == lit ? 1.0f : 0.35f));
-        break;
-    }
-    case 2: {
-        const Color cs[4] = {Neon::Red, Neon::Blue, Neon::Green, Neon::Yellow};
-        for (int i = 0; i < 4; ++i) g.fillCircle(cx + ((float)i - 1.5f) * r * 0.5f, cy + std::sin(t * 3.0f + (float)i) * r * 0.2f, r * 0.2f, cs[i]);
-        break;
-    }
-    case 3: {
-        const Color cs[3] = {Palette::Cyan, Palette::Gold, Palette::Purple};
-        float s = r * 0.42f;
-        for (int i = 0; i < 3; ++i) g.fillRect({cx - s * 1.5f + (float)i * s, cy + s * 0.2f, s - 3, s - 3}, cs[i]);
-        g.fillRect({cx - s * 1.5f, cy - s * 0.8f, s - 3, s - 3}, Neon::Magenta);
+    case 2: case 6: {
+        g.fillCircle(cx,cy,r*.72f,Color{12,24,45,255});g.ring(cx,cy,r*.72f,5,Palette::Gold);
+        for(int i=0;i<12;++i){float an=t*(game==2?1.4f:.35f)+i*6.28318f/12;Color c=(i%3==0)?Palette::Gold:(i%2?Palette::Cyan:Palette::Purple);g.thickLine(cx,cy,cx+std::cos(an)*r*.63f,cy+std::sin(an)*r*.63f,3,c);}
+        g.fillCircle(cx,cy,r*.15f,Palette::White);
         break;
     }
     case 4: {
-        g.fillCircle(cx, cy, r * 0.35f, Palette::Purple);
-        g.ring(cx, cy, r * 0.35f, 3, Palette::Cyan);
-        g.fillCircle(cx + std::cos(t * 3.0f) * r * 0.7f, cy + std::sin(t * 3.0f) * r * 0.7f, r * 0.12f, Palette::White);
+        for(int d=0;d<2;++d){float x=cx+(d?1:-1)*r*.42f,y=cy+(d?1:-1)*r*.18f;g.fillRect({x-r*.28f,y-r*.28f,r*.56f,r*.56f},Color{245,247,255,255});g.strokeRect({x-r*.28f,y-r*.28f,r*.56f,r*.56f},Palette::Gold);for(int p=0;p<3+d;++p)g.fillCircle(x-r*.12f+(p%2)*r*.24f,y-r*.12f+(p/2)*r*.24f,r*.055f,Color{25,35,55,255});}
         break;
     }
-    case 5:
-        for (int i = 0; i < 4; ++i) {
-            float y = cy - r + std::fmod(t * 60.0f + (float)i * 31.0f, r * 2.0f);
-            g.fillCircle(cx + ((float)i - 1.5f) * r * 0.5f, y, r * 0.14f, i % 2 ? Palette::Gold : Palette::Cyan);
-        }
+    case 5: {
+        const char* symbols[3]={"7","★","◆"};
+        for(int i=0;i<3;++i){float x=cx-r*.83f+i*r*.58f;g.fillRect({x,cy-r*.58f,r*.52f,r*1.16f},Color{240,244,255,255});g.glowRect({x,cy-r*.58f,r*.52f,r*1.16f},Palette::Gold,.5f);g.strokeRect({x,cy-r*.58f,r*.52f,r*1.16f},Palette::Gold);g.textCentered(symbols[(i+(int)(t*2)%3)%3],x+r*.26f,cy-r*.12f,r*.42f,Color{25,35,60,255});}
         break;
-    case 6:
-        g.strokeRect({cx - r * 0.8f, cy - r * 0.8f, r * 1.6f, r * 1.6f}, Palette::Cyan);
-        g.strokeRect({cx - r * 0.4f, cy - r * 0.4f, r * 0.8f, r * 0.8f}, Palette::Purple);
-        g.fillCircle(cx, cy, r * 0.12f, Palette::Gold);
+    }
+    case 7: {
+        for(int i=0;i<5;++i){float x=cx+((i%3)-1)*r*.55f,y=cy+((i/3)-.5f)*r*.62f;g.fillCircle(x,y,r*.22f,(i%2)?Palette::Cyan:Palette::Gold);g.textCentered(std::to_string(i+1),x,y-r*.08f,r*.22f,Color{15,35,55,255});}
         break;
-    case 7:
-        for (int i = 3; i >= 1; --i) g.ring(cx, cy, r * 0.28f * (float)i, 3, i % 2 ? Neon::Red : Palette::White);
+    }
+    default: {
+        for(int row=0;row<4;++row)for(int col=0;col<=row;++col){float x=cx+(col-row*.5f)*r*.42f,y=cy-r*.62f+row*r*.36f;g.fillCircle(x,y,r*.075f,Palette::Cyan);}
+        g.fillCircle(cx+std::sin(t*2)*r*.18f,cy+r*.65f,r*.14f,Palette::Gold);
         break;
-    case 8:
-        g.fillRect({cx - r * 0.7f, cy - r, r * 1.4f, r * 2.0f}, {30, 26, 60, 255});
-        for (int i = 0; i < 4; ++i) g.fillRect({cx - 2, cy - r + std::fmod(t * 80.0f + (float)i * r * 0.5f, r * 2.0f), 4, r * 0.25f}, Palette::Gold);
-        g.fillRect({cx - r * 0.2f, cy + r * 0.2f, r * 0.4f, r * 0.7f}, Neon::Red);
-        break;
-    default:
-        for (int i = 0; i < 3; ++i) g.fillCircle(cx + ((float)i - 1.0f) * r * 0.6f, cy, r * 0.22f, Neon::scale(Neon::Yellow, ((int)(t * 3.0f) % 3 == i) ? 1.0f : 0.3f));
-        break;
+    }
     }
 }
-
 void Game::drawCollection(const SDL_FRect& s) {
     float cx = s.x + s.w * 0.5f;
     m_renderer.textCentered("GAME COLLECTION", cx, s.y + 28.0f, 40, Palette::Cyan, 1.2f);
