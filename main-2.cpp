@@ -3183,8 +3183,7 @@ public:
     const char* hint1() const override { return kHint1[m_type]; }
     const char* hint2() const override { return kHint2[m_type]; }
     std::string status() const override {
-        return "ROUND " + std::to_string(m_round) + "   LIVES " + std::to_string(m_lives) +
-               "   SCORE " + std::to_string(m_score);
+        return "ROUND " + std::to_string(m_round) + " / 10   •   LIVES " + std::to_string(m_lives);
     }
 private:
     static constexpr const char* kNames[10] = {
@@ -3566,11 +3565,7 @@ void GameManager::draw(float time) {
     m_r.text(nm, s.x + 20.0f, s.y + 12.0f, fitText(nm.size(), s.w * 0.28f, 22.0f), Palette::Cyan);
     m_r.text(m_game->status(), s.x + 20.0f, s.y + 42.0f, fitText(m_game->status().size(), s.w * 0.30f, 18.0f), Palette::White);
     m_r.textCentered("SCORE", cx, s.y + 6.0f, 16, {160, 150, 200, 255});
-    {
-        float pop = 1.0f + 0.25f * m_pop, sz = 36.0f * pop;
-        std::string sc = std::to_string((uint32_t)std::lround(m_shown));
-        m_r.textCentered(sc, cx, s.y + 26.0f - (sz - 36.0f) * 0.5f, sz, Palette::Gold, 0.8f + m_pop);
-    }
+    m_r.textCentered("CASINO TABLE SESSION", cx, s.y + 26.0f, 24.0f, Palette::Gold, 0.35f);
     m_r.text("TABLE " + std::to_string(m_index + 1) + "/10", s.x + s.w - 130.0f, s.y + 26.0f, 20, Palette::Gold);
     m_pauseBtn.draw(m_r, 1.0f, time);
 
@@ -4074,7 +4069,7 @@ void Game::draw() {
       for(int i=0;i<10;++i){float x=cx-430+(i%2)*440,y=s.y+90+(i/2)*108;bool ok=(d.achievements&(1u<<i))!=0;SDL_FRect r{x,y,420,92};m_renderer.gradientRect(r,ok?Color{34,28,70,245}:Color{15,13,32,230},{8,7,22,240});m_renderer.strokeRect(r,ok?Palette::Gold:Color{75,65,105,255});m_renderer.text(nm[i],x+12,y+10,20,ok?Palette::Gold:Palette::White);m_renderer.text(ds[i],x+12,y+48,15,Palette::White);m_renderer.text(ok?"UNLOCKED":"LOCKED",x+310,y+12,14,ok?Neon::Green:Palette::Purple);}m_back.draw(m_renderer,1,m_time);
     } else if(m_screen==Screen::Statistics){
       const SaveData& d=m_save.data;uint32_t runs=0,best=0;for(int i=0;i<10;++i){runs+=d.gamesPlayed[i];best=std::max(best,d.highScores[i]);}char tb[32];std::snprintf(tb,sizeof tb,"%02u:%02u:%02u",d.playTimeSec/3600u,(d.playTimeSec/60u)%60u,d.playTimeSec%60u);m_renderer.textCentered("CASINO STATISTICS",cx,s.y+25,38,Palette::Cyan);
-      std::string rows[6]={"TABLE SESSIONS "+std::to_string(runs),"CREDITS "+std::to_string(d.credits),"PLAYER LEVEL "+std::to_string(d.level),"PLAY TIME "+std::string(tb),"TABLE LAUNCHES "+std::to_string(d.launches),"DAILY STREAK "+std::to_string(d.dailyStreak)};for(int i=0;i<6;++i)m_renderer.text(rows[i],cx-300,s.y+90+i*45,22,i==0?Palette::Gold:Palette::White);m_renderer.textCentered("TABLE HISTORY",cx,s.y+390,24,Palette::Purple);
+      std::string rows[6]={"TABLE SESSIONS "+std::to_string(runs),"CREDITS "+std::to_string(d.credits),"PLAYER LEVEL "+std::to_string(d.level),"PLAY TIME "+std::string(tb),"TABLE LAUNCHES "+std::to_string(d.launches),"PLAYER XP "+std::to_string(d.xp)};for(int i=0;i<6;++i)m_renderer.text(rows[i],cx-300,s.y+90+i*45,22,i==0?Palette::Gold:Palette::White);m_renderer.textCentered("TABLE HISTORY",cx,s.y+390,24,Palette::Purple);
       for(int i=0;i<10;++i){float x=cx-440+(i%5)*178,y=s.y+430+(i/5)*62;m_renderer.text(GameManager::gameName(i),x,y,14,Palette::White);m_renderer.text("VISITS "+std::to_string(d.gamesPlayed[i]),x,y+22,12,Palette::Gold);}m_back.draw(m_renderer,1,m_time);
     } else {m_renderer.textCentered("CASINO LOUNGE",cx,s.y+s.h*.3f,40,Palette::Gold);m_back.draw(m_renderer,1,m_time);}
 
