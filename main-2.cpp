@@ -3371,6 +3371,7 @@ bool Game::init() {
 
     m_save.load();
     m_save.data.launches++;
+    s6achieve(m_save.data);
     m_save.markDirty();
     m_save.saveIfDirty();
 
@@ -3537,7 +3538,7 @@ void Game::update(float dt) {
     m_particles.update(dt);
 
     m_playAccum += dt;
-    while (m_playAccum >= 1.0f) { m_playAccum -= 1.0f; m_save.data.playTimeSec++; m_save.markDirty(); }
+    while (m_playAccum >= 1.0f) { m_playAccum -= 1.0f; m_save.data.playTimeSec++; s6achieve(m_save.data); m_save.markDirty(); }
     m_saveTimer += dt;
     if (m_saveTimer >= 15.0f) { m_saveTimer = 0; m_save.saveIfDirty(); }
 
