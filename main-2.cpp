@@ -3571,8 +3571,7 @@ void GameManager::draw(float time) {
         std::string sc = std::to_string((uint32_t)std::lround(m_shown));
         m_r.textCentered(sc, cx, s.y + 26.0f - (sz - 36.0f) * 0.5f, sz, Palette::Gold, 0.8f + m_pop);
     }
-    std::string best = "BEST " + std::to_string(std::max(m_save.data.highScores[m_index], m_game->score()));
-    m_r.text(best, s.x + s.w - 96.0f - m_r.textWidth(best, 20), s.y + 26.0f, 20, Palette::Purple);
+    m_r.text("TABLE " + std::to_string(m_index + 1) + "/10", s.x + s.w - 130.0f, s.y + 26.0f, 20, Palette::Gold);
     m_pauseBtn.draw(m_r, 1.0f, time);
 
     if (m_state == State::Countdown) {
@@ -3592,7 +3591,7 @@ void GameManager::draw(float time) {
         std::string h1 = m_game->hint1(), h2 = m_game->hint2();
         m_r.textCentered(h1, cx, cy - 30.0f, fitText(h1.size(), w, 24.0f), Palette::White);
         m_r.textCentered(h2, cx, cy + 6.0f, fitText(h2.size(), w, 24.0f), Palette::White);
-        m_r.textCentered("PERSONAL BEST " + std::to_string(m_save.data.highScores[m_index]), cx, cy + 56.0f, 22, Palette::Purple);
+        m_r.textCentered("TABLE SESSION  •  PRACTICE MODE", cx, cy + 56.0f, 19, Palette::Gold);
         float blink = 0.55f + 0.45f * std::sin(time * 5.0f);
         m_r.textCentered("TAP TO START", cx, cy + 100.0f, 32, {255, 205, 70, (Uint8)(255 * blink)});
     } else if (m_state == State::Paused) {
@@ -3604,17 +3603,12 @@ void GameManager::draw(float time) {
     } else if (m_state == State::Over) {
         dim(m_stateTime * 3.0f);
         float k = easeOutBack(std::min(1.0f, m_stateTime * 2.0f));
-        m_r.textCentered("GAME OVER", cx, cy - 190.0f * k - 10.0f * (1 - k), 52, Neon::Magenta, 1.4f);
+        m_r.textCentered("TABLE SESSION ENDED", cx, cy - 190.0f * k - 10.0f * (1 - k), 48, Neon::Magenta, 1.4f);
         {
             float roll = easeOutCubic(std::min(1.0f, m_stateTime / 1.0f));
-            m_r.textCentered(std::to_string((uint32_t)((float)m_game->score() * roll)), cx, cy - 130.0f, 64, Palette::Gold, 1.2f);
+            m_r.textCentered("SESSION COMPLETE", cx, cy - 130.0f, 34, Palette::Gold, 1.2f);
         }
-        if (m_res.newBest) {
-            float p = 0.6f + 0.4f * std::sin(time * 8.0f);
-            m_r.textCentered("NEW PERSONAL BEST!", cx, cy - 56.0f, 28, {255, 205, 70, (Uint8)(255 * p)});
-        } else {
-            m_r.textCentered("BEST " + std::to_string(m_res.best), cx, cy - 56.0f, 26, Palette::Purple);
-        }
+        m_r.textCentered("TABLE CLOSED", cx, cy - 56.0f, 22, Palette::Purple);
         m_r.textCentered("+" + std::to_string(m_res.xp) + " XP     +" + std::to_string(m_res.credits) + " CREDITS", cx, cy - 12.0f, 24, Palette::Cyan);
         if (m_res.leveled) m_r.textCentered("LEVEL UP! NOW LEVEL " + std::to_string(m_res.level) + "  (+25 CREDITS)", cx, cy + 28.0f, 24, Neon::Green);
         if (m_stateTime >= 0.6f) { m_againBtn.draw(m_r, 1.0f, time); m_menuBtn.draw(m_r, 1.0f, time); }
@@ -4024,7 +4018,7 @@ void Game::drawCollection(const SDL_FRect& s) {
         m_renderer.text(std::to_string(i + 1), r.x + 10.0f, r.y + 8.0f, 18, ok ? Palette::Gold : tc);
         std::string nm = GameManager::gameName(i);
         m_renderer.textCentered(nm, bx, r.y + r.h * 0.64f, fitText(nm.size(), r.w - 14.0f, 22.0f), tc);
-        std::string sub = ok ? "BEST " + std::to_string(m_save.data.highScores[i]) : "COMING SOON";
+        std::string sub = ok ? "TABLE OPEN" : "COMING SOON";
         m_renderer.textCentered(sub, bx, r.y + r.h * 0.82f, fitText(sub.size(), r.w - 14.0f, 18.0f), ok ? Palette::Gold : Color{100, 90, 140, 255});
     }
 }
@@ -4040,7 +4034,7 @@ void Game::draw() {
         float intro = easeOutCubic(std::min(1.0f, m_screenTime * 2.0f));
         float ty = s.y + s.h * 0.08f - (1.0f - intro) * 40.0f;
         float glow = 0.6f + 0.4f * std::sin(m_time * 2.5f);
-        const std::string title = "NEON ARCADE";
+        const std::string title = "NEON CASINO";
         float tx0 = cx - m_renderer.textWidth(title, ts) * 0.5f;
         for (size_t k = 0; k < title.size(); ++k) {
             float bob = std::sin(m_time * 2.2f + (float)k * 0.55f) * ts * 0.06f;
@@ -4079,10 +4073,10 @@ void Game::draw() {
       const SaveData& d=m_save.data;const char* nm[10]={"FIRST RUN","ARCADE REGULAR","ARCADE VETERAN","SCORE HUNTER","SCORE LEGEND","LEVEL FIVE","LEVEL TEN","LOYAL PLAYER","ONE HOUR CLUB","FULL COLLECTION"};const char* ds[10]={"Complete 1 game","Complete 10 games","Complete 50 games","Earn 1,000 score","Earn 10,000 score","Reach level 5","Reach level 10","Launch 10 times","Play for 1 hour","Play all 10 games"};m_renderer.textCentered("ACHIEVEMENTS",cx,s.y+25,38,Palette::Gold);
       for(int i=0;i<10;++i){float x=cx-430+(i%2)*440,y=s.y+90+(i/2)*108;bool ok=(d.achievements&(1u<<i))!=0;SDL_FRect r{x,y,420,92};m_renderer.gradientRect(r,ok?Color{34,28,70,245}:Color{15,13,32,230},{8,7,22,240});m_renderer.strokeRect(r,ok?Palette::Gold:Color{75,65,105,255});m_renderer.text(nm[i],x+12,y+10,20,ok?Palette::Gold:Palette::White);m_renderer.text(ds[i],x+12,y+48,15,Palette::White);m_renderer.text(ok?"UNLOCKED":"LOCKED",x+310,y+12,14,ok?Neon::Green:Palette::Purple);}m_back.draw(m_renderer,1,m_time);
     } else if(m_screen==Screen::Statistics){
-      const SaveData& d=m_save.data;uint32_t runs=0,best=0;for(int i=0;i<10;++i){runs+=d.gamesPlayed[i];best=std::max(best,d.highScores[i]);}char tb[32];std::snprintf(tb,sizeof tb,"%02u:%02u:%02u",d.playTimeSec/3600u,(d.playTimeSec/60u)%60u,d.playTimeSec%60u);m_renderer.textCentered("ARCADE STATISTICS",cx,s.y+25,38,Palette::Cyan);
-      std::string rows[6]={"TOTAL RUNS "+std::to_string(runs),"TOTAL SCORE "+std::to_string(d.totalScore),"BEST SCORE "+std::to_string(best),"CREDITS "+std::to_string(d.credits),"PLAY TIME "+std::string(tb),"LAUNCHES "+std::to_string(d.launches)};for(int i=0;i<6;++i)m_renderer.text(rows[i],cx-300,s.y+90+i*45,22,i==0?Palette::Gold:Palette::White);m_renderer.textCentered("PER GAME RECORDS",cx,s.y+390,24,Palette::Purple);
-      for(int i=0;i<10;++i){float x=cx-440+(i%5)*178,y=s.y+430+(i/5)*62;m_renderer.text(GameManager::gameName(i),x,y,14,Palette::White);m_renderer.text("RUNS "+std::to_string(d.gamesPlayed[i])+" BEST "+std::to_string(d.highScores[i]),x,y+22,12,Palette::Gold);}m_back.draw(m_renderer,1,m_time);
-    } else {m_renderer.textCentered("ARCADE",cx,s.y+s.h*.3f,40,Palette::Gold);m_back.draw(m_renderer,1,m_time);}
+      const SaveData& d=m_save.data;uint32_t runs=0,best=0;for(int i=0;i<10;++i){runs+=d.gamesPlayed[i];best=std::max(best,d.highScores[i]);}char tb[32];std::snprintf(tb,sizeof tb,"%02u:%02u:%02u",d.playTimeSec/3600u,(d.playTimeSec/60u)%60u,d.playTimeSec%60u);m_renderer.textCentered("CASINO STATISTICS",cx,s.y+25,38,Palette::Cyan);
+      std::string rows[6]={"TABLE SESSIONS "+std::to_string(runs),"CREDITS "+std::to_string(d.credits),"PLAYER LEVEL "+std::to_string(d.level),"PLAY TIME "+std::string(tb),"TABLE LAUNCHES "+std::to_string(d.launches),"DAILY STREAK "+std::to_string(d.dailyStreak)};for(int i=0;i<6;++i)m_renderer.text(rows[i],cx-300,s.y+90+i*45,22,i==0?Palette::Gold:Palette::White);m_renderer.textCentered("TABLE HISTORY",cx,s.y+390,24,Palette::Purple);
+      for(int i=0;i<10;++i){float x=cx-440+(i%5)*178,y=s.y+430+(i/5)*62;m_renderer.text(GameManager::gameName(i),x,y,14,Palette::White);m_renderer.text("VISITS "+std::to_string(d.gamesPlayed[i]),x,y+22,12,Palette::Gold);}m_back.draw(m_renderer,1,m_time);
+    } else {m_renderer.textCentered("CASINO LOUNGE",cx,s.y+s.h*.3f,40,Palette::Gold);m_back.draw(m_renderer,1,m_time);}
 
     drawOverlayFx(m_input.pointer());
     m_renderer.vignette(0.55f);
