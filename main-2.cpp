@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <memory>
 #include <string>
 #include <type_traits>
@@ -238,6 +239,8 @@ struct SaveData {
     uint64_t totalScore = 0;
     uint8_t lastGame = 0;
     uint8_t classicFont = 0;
+    uint32_t dailyStamp=0,weeklyStamp=0,dailyProgress=0,weeklyProgress=0;
+    uint8_t dailyClaimed=0,weeklyClaimed=0,selectedTheme=0,selectedBackground=0;
 };
 static_assert(std::is_trivially_copyable<SaveData>::value, "SaveData must be POD-like");
 
@@ -648,7 +651,7 @@ public:
     // Returns false when the app should quit.
     bool frame();
 private:
-    enum class Screen { Menu, Settings, Profile, Collection, Playing, Stub };
+    enum class Screen { Menu, Settings, Profile, Collection, Playing, Stub, Achievements, Statistics, Challenges };
     void layout();
     void update(float dt);
     void updateSettings(const Pointer& p, float dt);
@@ -677,6 +680,10 @@ private:
     Button m_muteBtn{"SOUND: ON", Palette::Cyan};
     Button m_resetBtn{"RESET PROGRESS", Palette::Purple};
     Button m_fontBtn{"FONT: NEON", Palette::Gold};
+    Button m_dailyClaim{"CLAIM DAILY",Palette::Gold},m_weeklyClaim{"CLAIM WEEKLY",Palette::Purple};
+    Button m_themePrev{"< THEME",Palette::Cyan},m_themeNext{"THEME >",Palette::Cyan};
+    Button m_bgPrev{"< BACKGROUND",Palette::Purple},m_bgNext{"BACKGROUND >",Palette::Purple};
+    Button m_themeEquip{"EQUIP THEME",Palette::Gold},m_bgEquip{"EQUIP BG",Palette::Gold};
     struct Star { float x, y, size, phase; };
     struct Ripple { float x = 0, y = 0, age = 9; };
     std::array<Star, 70> m_stars{};
@@ -1362,8 +1369,12 @@ void SDLCALL Audio::streamCallback(void* userdata, SDL_AudioStream* stream, int 
 
 namespace {
 constexpr uint32_t kMagic = 0x4E454F4Eu;   // "NEON"
-constexpr uint32_t kVersion = 3;
-
+constexpr uint32_t kVersion = 4;
+struct LegacySaveDataV3 {
+ uint32_t level=1,xp=0,credits=0;uint8_t masterVol=80,musicVol=60,sfxVol=80,muted=0;
+ uint32_t achievements=0,themes=1,backgrounds=1;uint32_t highScores[kGameCount]={};uint32_t gamesPlayed[kGameCount]={};
+ uint32_t launches=0,playTimeSec=0;uint64_t totalScore=0;uint8_t lastGame=0,classicFont=0;
+};
 uint32_t crc32(const uint8_t* p, size_t n) {
     uint32_t c = 0xFFFFFFFFu;
     for (size_t i = 0; i < n; ++i) {
@@ -1382,9 +1393,7 @@ void SaveSystem::sanitize(SaveData& d) {
     d.muted = d.muted ? 1 : 0;
     d.classicFont = d.classicFont ? 1 : 0;
     if (d.lastGame >= kGameCount) d.lastGame = 0;
-    d.themes |= 1u;
-    d.backgrounds |= 1u;
-    if (d.xp >= xpForNextLevel(d.level)) d.xp = 0;
+    d.themes|=1u;d.backgrounds|=1u;d.selectedTheme=std::min<uint8_t>(d.selectedTheme,3);d.selectedBackground=std::min<uint8_t>(d.selectedBackground,3);if(d.xp>=xpForNextLevel(d.level))d.xp=0;
 }
 
 bool SaveSystem::readFile(const std::string& path, SaveData& out) const {
@@ -1392,15 +1401,14 @@ bool SaveSystem::readFile(const std::string& path, SaveData& out) const {
     void* raw = SDL_LoadFile(path.c_str(), &sz);
     if (!raw) return false;
     std::unique_ptr<void, void (*)(void*)> guard(raw, &SDL_free);
-    if (sz != sizeof(Header) + sizeof(SaveData)) return false;
-    const uint8_t* bytes = static_cast<const uint8_t*>(raw);
-    Header h;
-    std::memcpy(&h, bytes, sizeof h);
-    if (h.magic != kMagic || h.version != kVersion || h.size != sizeof(SaveData)) return false;
-    if (crc32(bytes + sizeof h, sizeof(SaveData)) != h.crc) return false;
-    std::memcpy(&out, bytes + sizeof h, sizeof(SaveData));
-    sanitize(out);
-    return true;
+    if(sz<sizeof(Header))return false;const uint8_t* bytes=static_cast<const uint8_t*>(raw);Header h;std::memcpy(&h,bytes,sizeof h);if(h.magic!=kMagic)return false;
+    if(h.version==3&&h.size==sizeof(LegacySaveDataV3)&&sz==sizeof(Header)+sizeof(LegacySaveDataV3)){
+      if(crc32(bytes+sizeof h,sizeof(LegacySaveDataV3))!=h.crc)return false;LegacySaveDataV3 o{};std::memcpy(&o,bytes+sizeof h,sizeof o);out=SaveData{};
+      out.level=o.level;out.xp=o.xp;out.credits=o.credits;out.masterVol=o.masterVol;out.musicVol=o.musicVol;out.sfxVol=o.sfxVol;out.muted=o.muted;
+      out.achievements=o.achievements;out.themes=o.themes;out.backgrounds=o.backgrounds;std::memcpy(out.highScores,o.highScores,sizeof o.highScores);std::memcpy(out.gamesPlayed,o.gamesPlayed,sizeof o.gamesPlayed);
+      out.launches=o.launches;out.playTimeSec=o.playTimeSec;out.totalScore=o.totalScore;out.lastGame=o.lastGame;out.classicFont=o.classicFont;sanitize(out);return true;}
+    if(h.version!=kVersion||h.size!=sizeof(SaveData)||sz!=sizeof(Header)+sizeof(SaveData))return false;
+    if(crc32(bytes+sizeof h,sizeof(SaveData))!=h.crc)return false;std::memcpy(&out,bytes+sizeof h,sizeof(SaveData));sanitize(out);return true;
 }
 
 bool SaveSystem::load() {
@@ -3181,9 +3189,19 @@ void GameManager::pause() {
     if (m_state == State::Playing) { m_state = State::Paused; m_stateTime = 0; }
 }
 
+namespace {
+uint32_t s6day(){std::time_t t=std::time(nullptr);return t>0?(uint32_t)(t/86400):0u;}
+void s6refresh(SaveData& d){uint32_t day=s6day(),week=day/7;if(d.dailyStamp!=day){d.dailyStamp=day;d.dailyProgress=0;d.dailyClaimed=0;}if(d.weeklyStamp!=week){d.weeklyStamp=week;d.weeklyProgress=0;d.weeklyClaimed=0;}}
+void s6unlock(SaveData& d,int id,uint32_t reward){uint32_t b=1u<<id;if(!(d.achievements&b)){d.achievements|=b;d.credits+=reward;}}
+void s6achieve(SaveData& d){uint32_t runs=0,unique=0;for(int i=0;i<10;++i){runs+=d.gamesPlayed[i];if(d.gamesPlayed[i])++unique;}
+ if(runs>=1)s6unlock(d,0,20);if(runs>=10)s6unlock(d,1,50);if(runs>=50)s6unlock(d,2,100);if(d.totalScore>=1000)s6unlock(d,3,50);if(d.totalScore>=10000)s6unlock(d,4,150);
+ if(d.level>=5)s6unlock(d,5,100);if(d.level>=10)s6unlock(d,6,250);if(d.launches>=10)s6unlock(d,7,75);if(d.playTimeSec>=3600)s6unlock(d,8,150);if(unique>=10)s6unlock(d,9,300);
+ if(d.level>=3)d.themes|=2;if(d.level>=5)d.themes|=4;if(d.level>=10)d.themes|=8;if(d.totalScore>=1000)d.backgrounds|=2;if(d.totalScore>=5000)d.backgrounds|=4;if(d.totalScore>=15000)d.backgrounds|=8;}
+}
 void GameManager::finishRun() {
     SaveData& d = m_save.data;
     uint32_t sc = m_game->score();
+    s6refresh(d);
     int i = m_index;
     m_res = Results{};
     m_res.newBest = sc > d.highScores[i];
@@ -3191,6 +3209,7 @@ void GameManager::finishRun() {
     m_res.best = d.highScores[i];
     d.gamesPlayed[i]++;
     d.totalScore += sc;
+    d.dailyProgress=std::min(3u,d.dailyProgress+1u);d.weeklyProgress=std::min(10000u,d.weeklyProgress+sc);
     m_res.xp = 10u + std::min(sc / 20u, 150u);
     m_res.credits = 5u + std::min(sc / 40u, 100u);
     d.xp += m_res.xp;
@@ -3202,7 +3221,7 @@ void GameManager::finishRun() {
         m_res.leveled = true;
     }
     m_res.level = d.level;
-    m_save.save();
+    s6achieve(d);m_save.markDirty();m_save.save();
     m_audio.setMusic(true, false);
     if (m_res.newBest) { m_audio.play(Sfx::NewBest); m_fx.confetti(m_r.width(), 90); }
     else m_audio.play(Sfx::GameOver);
@@ -3429,8 +3448,9 @@ void Game::layout() {
     float by = y + 3 * 96.0f + 6.0f, half = (setW - 18.0f) * 0.5f;
     m_muteBtn.setRect({x0, by, half, 70});
     m_resetBtn.setRect({x0 + half + 18.0f, by, half, 70});
-    m_fontBtn.setRect({x0, by + 84.0f, setW, 64});
-    m_muteBtn.setLabelSize(24);
+    m_fontBtn.setRect({x0,by+84.0f,setW,64});float ay=s.y+s.h-82,aw=std::min(220.0f,(s.w-60)*.22f);
+    m_dailyClaim.setRect({cx-aw-8,ay,aw,60});m_weeklyClaim.setRect({cx+8,ay,aw,60});m_themePrev.setRect({cx-aw-8,ay,aw,56});m_themeNext.setRect({cx+8,ay,aw,56});m_bgPrev.setRect({cx-aw-8,ay+62,aw,56});m_bgNext.setRect({cx+8,ay+62,aw,56});m_themeEquip.setRect({cx-aw*.5f,ay,aw,56});m_bgEquip.setRect({cx-aw*.5f,ay+62,aw,56});
+    for(Button* b:{&m_dailyClaim,&m_weeklyClaim,&m_themePrev,&m_themeNext,&m_bgPrev,&m_bgNext,&m_themeEquip,&m_bgEquip})b->setLabelSize(17);m_muteBtn.setLabelSize(24);
     m_resetBtn.setLabelSize(24);
     m_fontBtn.setLabelSize(24);
     // game collection grid: 5 x 2 cards
@@ -3546,14 +3566,16 @@ void Game::update(float dt) {
                 m_particles.emit(r.x + r.w * 0.5f, r.y + r.h * 0.5f, 30, Palette::Cyan, 220, 0.8f, 4);
                 m_audio.play(Sfx::Select);
                 if (i == 0) startGame(m_save.data.lastGame < kGameCount ? m_save.data.lastGame : 0);
-                else goTo(i == 1 ? Screen::Collection : (i == 5 ? Screen::Profile : (i == 6 ? Screen::Settings : Screen::Stub)));
+                else if(i==1)goTo(Screen::Collection);else if(i==2)goTo(Screen::Challenges);else if(i==3)goTo(Screen::Achievements);else if(i==4)goTo(Screen::Statistics);else if(i==5)goTo(Screen::Profile);else goTo(Screen::Settings);
             }
         }
         if (m_input.backPressed()) m_quit = true;
     } else if (m_screen == Screen::Playing) {
         if (m_manager.update(dt, p, m_input.backPressed())) { m_save.saveIfDirty(); goTo(Screen::Collection); }
     } else {
-        if (m_screen == Screen::Settings) updateSettings(p, dt);
+        if(m_screen==Screen::Settings)updateSettings(p,dt);
+        if(m_screen==Screen::Challenges){s6refresh(m_save.data);SaveData& d=m_save.data;if(m_dailyClaim.update(p,dt)&&d.dailyProgress>=3&&!d.dailyClaimed){d.dailyClaimed=1;d.credits+=100;m_save.markDirty();m_save.saveIfDirty();}if(m_weeklyClaim.update(p,dt)&&d.weeklyProgress>=10000&&!d.weeklyClaimed){d.weeklyClaimed=1;d.credits+=500;m_save.markDirty();m_save.saveIfDirty();}}
+        if(m_screen==Screen::Profile){SaveData& d=m_save.data;static int pt=0,pb=0;if(m_themePrev.update(p,dt))pt=(pt+3)%4;if(m_themeNext.update(p,dt))pt=(pt+1)%4;if(m_bgPrev.update(p,dt))pb=(pb+3)%4;if(m_bgNext.update(p,dt))pb=(pb+1)%4;if(m_themeEquip.update(p,dt)&&(d.themes&(1u<<pt))){d.selectedTheme=(uint8_t)pt;m_save.markDirty();m_save.saveIfDirty();}if(m_bgEquip.update(p,dt)&&(d.backgrounds&(1u<<pb))){d.selectedBackground=(uint8_t)pb;m_save.markDirty();m_save.saveIfDirty();}}
         if (m_screen == Screen::Collection) {
             for (int i = 0; i < kGameCount; ++i) {
                 if (!GameManager::isImplemented(i)) continue;
@@ -3577,7 +3599,7 @@ void Game::update(float dt) {
 void Game::drawBackground() {
     Renderer& g = m_renderer;
     float w = g.width(), h = g.height();
-    g.gradientRect({0, 0, w, h}, {20, 8, 48, 255}, {4, 4, 14, 255});
+    const SaveData& sd=m_save.data;const Color top[4]={{20,8,48,255},{4,24,48,255},{48,12,28,255},{5,4,22,255}},bot[4]={{4,4,14,255},{2,8,24,255},{18,5,18,255},{0,0,8,255}};int bg=std::clamp<int>(sd.selectedBackground,0,3);g.gradientRect({0,0,w,h},top[bg],bot[bg]);
     float horizon = h * 0.62f;
     // twinkling stars with slow parallax drift
     for (const Star& st : m_stars) {
@@ -3599,13 +3621,13 @@ void Game::drawBackground() {
     }
     // sweeping light beams
     g.additive(true);
-    g.beam(w * 0.18f, -10.0f, 1.57f + 0.40f * std::sin(m_time * 0.45f), 0.09f, h * 1.2f, Palette::Cyan, 42);
-    g.beam(w * 0.82f, -10.0f, 1.57f + 0.40f * std::sin(m_time * 0.38f + 2.0f), 0.09f, h * 1.2f, Palette::Purple, 42);
+    const Color ca[4]={Palette::Cyan,{40,220,255,255},{255,130,70,255},{140,90,255,255}},cb[4]={Palette::Purple,{60,120,255,255},{255,60,150,255},{40,20,100,255}};int th=std::clamp<int>(sd.selectedTheme,0,3);
+    g.beam(w*.18f,-10,1.57f+.4f*std::sin(m_time*.45f),.09f,h*1.2f,ca[th],42);g.beam(w*.82f,-10,1.57f+.4f*std::sin(m_time*.38f+2),.09f,h*1.2f,cb[th],42);
     // perspective grid
     float off = std::fmod(m_time * 40.0f, 40.0f);
     for (float y = horizon + off; y < h; y += 40.0f) {
         float k = (y - horizon) / (h - horizon);
-        g.fillRect({0, y, w, 1.5f}, {170, 70, 255, (Uint8)(20 + 60 * k)});
+        g.fillRect({0,y,w,1.5f},Neon::alpha(cb[th],20+60*k));
     }
     for (float x = -w; x < 2 * w; x += 90.0f) {
         SDL_FRect col{w * 0.5f + (x - w * 0.5f) * 2.2f, horizon, 1.5f, h - horizon};
@@ -3793,16 +3815,23 @@ void Game::draw() {
         m_back.draw(m_renderer, 1.0f, m_time);
     } else if (m_screen == Screen::Playing) {
         m_manager.draw(m_time);
-    } else if (m_screen == Screen::Profile) {
-        m_renderer.textCentered("PROFILE", cx, s.y + 28.0f, 40, Palette::Cyan, 1.2f);
-        drawProfile(s);
-        m_back.draw(m_renderer, 1.0f, m_time);
-    } else {
-        m_renderer.textCentered(kNames[m_selected], cx, s.y + s.h * 0.30f, 40, Palette::Gold);
-        m_renderer.textCentered(kStage[m_selected], cx, s.y + s.h * 0.45f, 26, Palette::White);
-        m_renderer.textCentered("Not implemented yet", cx, s.y + s.h * 0.55f, 20, Palette::Purple);
-        m_back.draw(m_renderer, 1.0f, m_time);
-    }
+    } else if(m_screen==Screen::Profile){
+      m_renderer.textCentered("PROFILE + COSMETICS",cx,s.y+22,34,Palette::Cyan);drawProfile(s);const SaveData& d=m_save.data;const char* tn[4]={"NEON","CYBER","SUNSET","VOID"};const char* bn[4]={"ARCADE GRID","STARFIELD","AURORA","DEEP SPACE"};
+      m_renderer.textCentered(std::string("THEME: ")+tn[d.selectedTheme]+((d.themes&(1u<<d.selectedTheme))?" UNLOCKED":" LOCKED"),cx,s.y+s.h-150,18,Palette::Gold);m_renderer.textCentered(std::string("BACKGROUND: ")+bn[d.selectedBackground]+((d.backgrounds&(1u<<d.selectedBackground))?" UNLOCKED":" LOCKED"),cx,s.y+s.h-76,18,Palette::Purple);
+      m_themePrev.draw(m_renderer,1,m_time);m_themeNext.draw(m_renderer,1,m_time);m_bgPrev.draw(m_renderer,1,m_time);m_bgNext.draw(m_renderer,1,m_time);m_themeEquip.draw(m_renderer,1,m_time);m_bgEquip.draw(m_renderer,1,m_time);m_back.draw(m_renderer,1,m_time);
+    } else if(m_screen==Screen::Challenges){
+      s6refresh(m_save.data);const SaveData& d=m_save.data;m_renderer.textCentered("DAILY + WEEKLY CHALLENGES",cx,s.y+30,36,Palette::Cyan);m_renderer.textCentered("DAILY: COMPLETE 3 ARCADE RUNS",cx,s.y+145,25,Palette::Gold);m_renderer.textCentered(std::to_string(d.dailyProgress)+" / 3 RUNS",cx,s.y+190,28,Palette::White);
+      m_renderer.fillRect({cx-220,s.y+230,440,16},{40,34,80,255});m_renderer.gradientRect({cx-220,s.y+230,440.0f*std::min(1.0f,d.dailyProgress/3.0f),16},Palette::Gold,Palette::Cyan);m_dailyClaim.setLabel(d.dailyClaimed?"DAILY CLAIMED":"CLAIM DAILY 100 CREDITS");m_dailyClaim.draw(m_renderer,1,m_time);
+      m_renderer.textCentered("WEEKLY: EARN 10,000 SCORE",cx,s.y+350,25,Palette::Purple);m_renderer.textCentered(std::to_string(d.weeklyProgress)+" / 10000 SCORE",cx,s.y+395,28,Palette::White);m_renderer.fillRect({cx-220,s.y+435,440,16},{40,34,80,255});m_renderer.gradientRect({cx-220,s.y+435,440.0f*std::min(1.0f,d.weeklyProgress/10000.0f),16},Palette::Purple,Palette::Cyan);m_weeklyClaim.setLabel(d.weeklyClaimed?"WEEKLY CLAIMED":"CLAIM WEEKLY 500 CREDITS");m_weeklyClaim.draw(m_renderer,1,m_time);m_back.draw(m_renderer,1,m_time);
+    } else if(m_screen==Screen::Achievements){
+      const SaveData& d=m_save.data;const char* nm[10]={"FIRST RUN","ARCADE REGULAR","ARCADE VETERAN","SCORE HUNTER","SCORE LEGEND","LEVEL FIVE","LEVEL TEN","LOYAL PLAYER","ONE HOUR CLUB","FULL COLLECTION"};const char* ds[10]={"Complete 1 game","Complete 10 games","Complete 50 games","Earn 1,000 score","Earn 10,000 score","Reach level 5","Reach level 10","Launch 10 times","Play for 1 hour","Play all 10 games"};m_renderer.textCentered("ACHIEVEMENTS",cx,s.y+25,38,Palette::Gold);
+      for(int i=0;i<10;++i){float x=cx-430+(i%2)*440,y=s.y+90+(i/2)*108;bool ok=(d.achievements&(1u<<i))!=0;SDL_FRect r{x,y,420,92};m_renderer.gradientRect(r,ok?Color{34,28,70,245}:Color{15,13,32,230},{8,7,22,240});m_renderer.strokeRect(r,ok?Palette::Gold:Color{75,65,105,255});m_renderer.text(nm[i],x+12,y+10,20,ok?Palette::Gold:Palette::White);m_renderer.text(ds[i],x+12,y+48,15,Palette::White);m_renderer.text(ok?"UNLOCKED":"LOCKED",x+310,y+12,14,ok?Neon::Green:Palette::Purple);}m_back.draw(m_renderer,1,m_time);
+    } else if(m_screen==Screen::Statistics){
+      const SaveData& d=m_save.data;uint32_t runs=0,best=0;for(int i=0;i<10;++i){runs+=d.gamesPlayed[i];best=std::max(best,d.highScores[i]);}char tb[32];std::snprintf(tb,sizeof tb,"%02u:%02u:%02u",d.playTimeSec/3600u,(d.playTimeSec/60u)%60u,d.playTimeSec%60u);m_renderer.textCentered("ARCADE STATISTICS",cx,s.y+25,38,Palette::Cyan);
+      std::string rows[6]={"TOTAL RUNS "+std::to_string(runs),"TOTAL SCORE "+std::to_string(d.totalScore),"BEST SCORE "+std::to_string(best),"CREDITS "+std::to_string(d.credits),"PLAY TIME "+std::string(tb),"LAUNCHES "+std::to_string(d.launches)};for(int i=0;i<6;++i)m_renderer.text(rows[i],cx-300,s.y+90+i*45,22,i==0?Palette::Gold:Palette::White);m_renderer.textCentered("PER GAME RECORDS",cx,s.y+390,24,Palette::Purple);
+      for(int i=0;i<10;++i){float x=cx-440+(i%5)*178,y=s.y+430+(i/5)*62;m_renderer.text(GameManager::gameName(i),x,y,14,Palette::White);m_renderer.text("RUNS "+std::to_string(d.gamesPlayed[i])+" BEST "+std::to_string(d.highScores[i]),x,y+22,12,Palette::Gold);}m_back.draw(m_renderer,1,m_time);
+    } else {m_renderer.textCentered("ARCADE",cx,s.y+s.h*.3f,40,Palette::Gold);m_back.draw(m_renderer,1,m_time);}
+
     drawOverlayFx(m_input.pointer());
     m_renderer.vignette(0.55f);
     drawTransition();
