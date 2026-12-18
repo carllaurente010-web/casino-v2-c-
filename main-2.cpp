@@ -1,4 +1,58 @@
-// Neon Arcade Deluxe - Stage 5 (single file for Cxxdroid, SDL3)
+// NEON ARCADE DELUXE - BEGINNER CODE MAP (SDL3 / one C++ file)
+//
+// READ THIS FIRST (super simple):
+// Think of this file like a small arcade building.
+// Renderer = painter: draws the window, shapes, text, colors and glow.
+// Input = fingers/keyboard: tells the game where the player tapped.
+// UI = buttons and sliders: draws controls and checks presses.
+// Audio = speaker: creates music and sound effects.
+// SaveSystem = notebook: stores player progress and settings.
+// MiniGame = rulebook used by every mini-game.
+// GameManager = arcade worker: starts games, pauses them and gives rewards.
+// Game = boss of the app: changes screens and connects all systems.
+// main() = power switch: starts SDL and keeps the app running.
+//
+// FEATURES ALREADY PRESENT IN THE CODE BELOW:
+// 1) Ten games: Neon Reaction, Memory Master, Color Rush, Block Puzzle,
+//    Neon Pinball, Rhythm Beats, Maze Runner, Target Zone, Speed Racer, Lucky Lights.
+// 2) Main menu, game collection grid and game selection.
+// 3) Ready/countdown/play/game-over flow, pause, resume, restart and menu controls.
+// 4) Scores, personal bests, XP, player levels, credits and run rewards.
+// 5) Save/load with validation, CRC, backup and safer file writing.
+// 6) Settings: master/music/SFX volume, mute and classic/neon font choice.
+// 7) Profile and cosmetics: four themes and four backgrounds, unlock, preview and equip.
+// 8) Daily challenge: complete 3 arcade runs, then claim 100 credits.
+// 9) Weekly challenge: earn 10,000 score, then claim 500 credits.
+// 10) Ten achievements with saved unlock flags and one-time credit rewards.
+// 11) Statistics: total runs/score, best score, credits, play time, launches,
+//     and each game's run count and best score.
+// 12) Visual effects: particles, glow, gradients, screen shake, transitions,
+//     stars/ripples and responsive touch-friendly layout.
+// 13) Procedural audio and game-specific sound/music behavior.
+//
+// HOW TO EDIT:
+// - Change a game's rules in that game's onStart() or onUpdate() function.
+// - Change how a game looks in its onDraw() function.
+// - Change a game's name or instructions in name(), hint1() and hint2().
+// - Change menus/screens in Game::layout(), Game::update() and Game::draw().
+// - Change pause, score saving and rewards in GameManager methods.
+// - Change saved player information in SaveData. If its layout changes, also
+//   update the save version and migration code so old saves stay compatible.
+// - Change sounds in Audio methods. Change shared buttons in UI methods.
+// - If adding a game, update kGameCount, the game list, names and launch logic.
+// - Keep variable names unique inside the same { } code block.
+// - Compile with SDL3 after edits. Saving code does NOT mean it was tested.
+//
+// TINY C++ DICTIONARY:
+// class = recipe; object = thing made from recipe; function = a job.
+// variable = named box; if = choose; for = repeat; return = send result back.
+// const = don't change it here; std::array = fixed row of boxes.
+// dt = seconds since last frame; SDL_FRect = rectangle (x, y, width, height).
+// Pointer = current touch/mouse state.
+//
+// This map describes the systems found below. It does not claim a fresh build
+// or real-device test has been completed.
+
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <array>
@@ -3460,11 +3514,11 @@ void Game::layout() {
     m_fontBtn.setLabelSize(24);
     // game collection grid: 5 x 2 cards
     float colW = std::min(s.w - 2 * pad, 1300.0f), cgap = 16.0f;
-    float cw = (colW - 4 * cgap) / 5.0f;
-    float ch = std::min(cw * 1.1f, (s.h - 110.0f - cgap - pad) * 0.5f);
+    float cardW = (colW - 4 * cgap) / 5.0f; // card width; separate from the theme-button cw above
+    float ch = std::min(cardW * 1.1f, (s.h - 110.0f - cgap - pad) * 0.5f);
     float cx0 = cx - colW * 0.5f, cy0 = s.y + 96.0f;
     for (int i = 0; i < kGameCount; ++i)
-        m_cards[(size_t)i].setRect({cx0 + (float)(i % 5) * (cw + cgap), cy0 + (float)(i / 5) * (ch + cgap), cw, ch});
+        m_cards[(size_t)i].setRect({cx0 + (float)(i % 5) * (cardW + cgap), cy0 + (float)(i / 5) * (ch + cgap), cardW, ch});
     m_manager.layout(s);
     m_layoutW = s.w;
     m_layoutH = s.h;
