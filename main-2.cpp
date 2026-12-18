@@ -690,7 +690,7 @@ private:
     std::array<Ripple, 6> m_ripples{};
     int m_nextRipple = 0;
     Screen m_screen = Screen::Menu;
-    int m_selected = 0;
+    int m_selected = 0, m_previewTheme = 0, m_previewBackground = 0;
     float m_time = 0, m_screenTime = 0;
     float m_fade = 1.0f;       // 1 = black, eases to 0
     int m_pendingScreen = -1;  // transition target
@@ -3384,6 +3384,7 @@ bool Game::init() {
     Uint32 seed = 987654321u;
     auto frand = [&seed]() { seed = seed * 1664525u + 1013904223u; return (float)((seed >> 8) & 0xFFFF) / 65535.0f; };
     for (auto& st : m_stars) st = {frand(), frand() * 0.62f, 1.0f + frand() * 2.0f, frand() * 6.28f};
+    m_previewTheme=m_save.data.selectedTheme;m_previewBackground=m_save.data.selectedBackground;
     syncSettingsUi();
     applyAudio();
     m_audio.setMusic(true, false);
@@ -3449,7 +3450,10 @@ void Game::layout() {
     m_muteBtn.setRect({x0, by, half, 70});
     m_resetBtn.setRect({x0 + half + 18.0f, by, half, 70});
     m_fontBtn.setRect({x0,by+84.0f,setW,64});float ay=s.y+s.h-82,aw=std::min(220.0f,(s.w-60)*.22f);
-    m_dailyClaim.setRect({cx-aw-8,ay,aw,60});m_weeklyClaim.setRect({cx+8,ay,aw,60});m_themePrev.setRect({cx-aw-8,ay,aw,56});m_themeNext.setRect({cx+8,ay,aw,56});m_bgPrev.setRect({cx-aw-8,ay+62,aw,56});m_bgNext.setRect({cx+8,ay+62,aw,56});m_themeEquip.setRect({cx-aw*.5f,ay,aw,56});m_bgEquip.setRect({cx-aw*.5f,ay+62,aw,56});
+    m_dailyClaim.setRect({cx-aw-8,ay,aw,60});m_weeklyClaim.setRect({cx+8,ay,aw,60});
+    float cw=std::min(170.0f,(s.w-80.0f)/3.0f),left=cx-1.5f*cw-12.0f;
+    m_themePrev.setRect({left,ay,cw,56});m_themeEquip.setRect({left+cw+12,ay,cw,56});m_themeNext.setRect({left+2*(cw+12),ay,cw,56});
+    m_bgPrev.setRect({left,ay+62,cw,56});m_bgEquip.setRect({left+cw+12,ay+62,cw,56});m_bgNext.setRect({left+2*(cw+12),ay+62,cw,56});
     for(Button* b:{&m_dailyClaim,&m_weeklyClaim,&m_themePrev,&m_themeNext,&m_bgPrev,&m_bgNext,&m_themeEquip,&m_bgEquip})b->setLabelSize(17);m_muteBtn.setLabelSize(24);
     m_resetBtn.setLabelSize(24);
     m_fontBtn.setLabelSize(24);
@@ -3575,7 +3579,7 @@ void Game::update(float dt) {
     } else {
         if(m_screen==Screen::Settings)updateSettings(p,dt);
         if(m_screen==Screen::Challenges){s6refresh(m_save.data);SaveData& d=m_save.data;if(m_dailyClaim.update(p,dt)&&d.dailyProgress>=3&&!d.dailyClaimed){d.dailyClaimed=1;d.credits+=100;m_save.markDirty();m_save.saveIfDirty();}if(m_weeklyClaim.update(p,dt)&&d.weeklyProgress>=10000&&!d.weeklyClaimed){d.weeklyClaimed=1;d.credits+=500;m_save.markDirty();m_save.saveIfDirty();}}
-        if(m_screen==Screen::Profile){SaveData& d=m_save.data;static int pt=0,pb=0;if(m_themePrev.update(p,dt))pt=(pt+3)%4;if(m_themeNext.update(p,dt))pt=(pt+1)%4;if(m_bgPrev.update(p,dt))pb=(pb+3)%4;if(m_bgNext.update(p,dt))pb=(pb+1)%4;if(m_themeEquip.update(p,dt)&&(d.themes&(1u<<pt))){d.selectedTheme=(uint8_t)pt;m_save.markDirty();m_save.saveIfDirty();}if(m_bgEquip.update(p,dt)&&(d.backgrounds&(1u<<pb))){d.selectedBackground=(uint8_t)pb;m_save.markDirty();m_save.saveIfDirty();}}
+        if(m_screen==Screen::Profile){SaveData& d=m_save.data;static int pt=0,pb=0;if(m_themePrev.update(p,dt))m_previewTheme=(m_previewTheme+3)%4;if(m_themeNext.update(p,dt))m_previewTheme=(m_previewTheme+1)%4;if(m_bgPrev.update(p,dt))m_previewBackground=(m_previewBackground+3)%4;if(m_bgNext.update(p,dt))m_previewBackground=(m_previewBackground+1)%4;if(m_themeEquip.update(p,dt)&&(d.themes&(1u<<m_previewTheme))){d.selectedTheme=(uint8_t)m_previewTheme;m_save.markDirty();m_save.saveIfDirty();}if(m_bgEquip.update(p,dt)&&(d.backgrounds&(1u<<m_previewBackground))){d.selectedBackground=(uint8_t)m_previewBackground;m_save.markDirty();m_save.saveIfDirty();}}
         if (m_screen == Screen::Collection) {
             for (int i = 0; i < kGameCount; ++i) {
                 if (!GameManager::isImplemented(i)) continue;
@@ -3817,7 +3821,7 @@ void Game::draw() {
         m_manager.draw(m_time);
     } else if(m_screen==Screen::Profile){
       m_renderer.textCentered("PROFILE + COSMETICS",cx,s.y+22,34,Palette::Cyan);drawProfile(s);const SaveData& d=m_save.data;const char* tn[4]={"NEON","CYBER","SUNSET","VOID"};const char* bn[4]={"ARCADE GRID","STARFIELD","AURORA","DEEP SPACE"};
-      m_renderer.textCentered(std::string("THEME: ")+tn[d.selectedTheme]+((d.themes&(1u<<d.selectedTheme))?" UNLOCKED":" LOCKED"),cx,s.y+s.h-150,18,Palette::Gold);m_renderer.textCentered(std::string("BACKGROUND: ")+bn[d.selectedBackground]+((d.backgrounds&(1u<<d.selectedBackground))?" UNLOCKED":" LOCKED"),cx,s.y+s.h-76,18,Palette::Purple);
+      m_renderer.textCentered(std::string("THEME: ")+tn[m_previewTheme]+((d.themes&(1u<<m_previewTheme))?" UNLOCKED":" LOCKED"),cx,s.y+s.h-150,18,Palette::Gold);m_renderer.textCentered(std::string("BACKGROUND: ")+bn[m_previewBackground]+((d.backgrounds&(1u<<m_previewBackground))?" UNLOCKED":" LOCKED"),cx,s.y+s.h-76,18,Palette::Purple);
       m_themePrev.draw(m_renderer,1,m_time);m_themeNext.draw(m_renderer,1,m_time);m_bgPrev.draw(m_renderer,1,m_time);m_bgNext.draw(m_renderer,1,m_time);m_themeEquip.draw(m_renderer,1,m_time);m_bgEquip.draw(m_renderer,1,m_time);m_back.draw(m_renderer,1,m_time);
     } else if(m_screen==Screen::Challenges){
       s6refresh(m_save.data);const SaveData& d=m_save.data;m_renderer.textCentered("DAILY + WEEKLY CHALLENGES",cx,s.y+30,36,Palette::Cyan);m_renderer.textCentered("DAILY: COMPLETE 3 ARCADE RUNS",cx,s.y+145,25,Palette::Gold);m_renderer.textCentered(std::to_string(d.dailyProgress)+" / 3 RUNS",cx,s.y+190,28,Palette::White);
