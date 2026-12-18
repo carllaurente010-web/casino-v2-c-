@@ -3255,6 +3255,12 @@ private:
         const float cx=left+w*.5f;
         if(m_stage==2){if(m_timer>1.25f)nextRound();return;}
         if(m_type==6&&m_stage==0)m_wheelAngle+=dt*(2.0f+std::min(8.0f,m_timer*.45f));
+        if(m_type==2&&m_stage==1&&m_timer>1.55f){
+            int landed=m_result%3;
+            bool win=m_choice==landed;
+            awardRound(win?260:0,win,c,win?"COLOR MATCH!":"WRONG COLOR");
+            return;
+        }
         if(m_type==9&&m_stage==1){
             m_ballY+=dt*.72f;
             m_ballX+=std::sin(m_timer*7.0f)*dt*.12f;
