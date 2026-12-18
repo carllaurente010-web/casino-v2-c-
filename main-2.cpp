@@ -3225,7 +3225,7 @@ private:
     int cardValue() { return 1 + rndInt(13); }
     int blackjackValue(int c) const { return c > 10 ? 10 : c; }
     void setupRound() {
-        m_stage=0; m_timer=0; m_choice=-1; m_stopped=0; m_selected.fill(false);
+        m_stage=0; m_timer=0; m_choice=-1; m_stopped=0; m_selected.fill(false); m_reelStop.fill(false);
         m_total=0; m_player=0; m_dealer=0; m_flash=0;
         for(int i=0;i<5;++i){m_cards[i]=cardValue();m_drawn[i]=cardValue();}
         for(int i=0;i<3;++i)m_reel[i]=rndInt(6);
@@ -3307,7 +3307,7 @@ private:
             if(y<top+h*.72f){int col=std::clamp((int)((x-left)/std::max(1.0f,w/5.0f)),0,4);int row=std::clamp((int)(((y-top-h*.12f)/(h*.55f))*4),0,3);int n=row*5+col+1;if(n>=1&&n<=20){m_selected[n-1]=!m_selected[n-1];int count=0;for(bool v:m_selected)if(v)++count;if(count>5)m_selected[n-1]=false;}}
             else {int hits=0;for(int i=0;i<5;++i){int n=1+rndInt(20);if(m_selected[n-1])++hits;}awardRound(hits*110,hits>=1,c,hits>=3?"KENO HOT STREAK":hits?"NUMBERS HIT":"NO MATCH");}
         } else if(m_type==8){
-            if(y<top+h*.66f){m_choice=x<cx?0:1;int next=cardValue();bool higher=next>m_current,lower=next<m_current;bool win=(m_choice==1&&higher)||(m_choice==0&&lower);m_current=next;awardRound(win?180:0,win,c,win?"GOOD READ":next==m_current?"PUSH":"WRONG CALL");}
+            if(y<top+h*.66f){m_choice=x<cx?0:1;int next=cardValue();bool higher=next>m_current,lower=next<m_current;bool win=(m_choice==1&&higher)||(m_choice==0&&lower);bool tie=next==m_current;m_current=next;awardRound(tie?60:(win?180:0),win||tie,c,win?"GOOD READ":tie?"PUSH":"WRONG CALL");}
         } else if(m_type==9){
             if(m_stage==0){m_stage=1;m_timer=0;m_ballY=.02f;m_ballX=std::clamp((x-left)/std::max(1.0f,w),.08f,.92f);m_ballV=(rnd()-.5f)*.35f;c.audio.play(Sfx::Whoosh);}
         }
