@@ -1,4 +1,4 @@
-// NEON ARCADE DELUXE - BEGINNER CODE MAP (SDL3 / one C++ file)
+// NEON CASINO - BEGINNER CODE MAP (SDL3 / one C++ file)
 //
 // READ THIS FIRST (super simple):
 // Think of this file like a small arcade building.
@@ -3174,8 +3174,8 @@ void LuckyLights::onDraw(GameContext& c, const SDL_FRect& a) {
 
 
 // ===== CasinoTableGames.cpp =====
-// Ten casino-inspired, non-wagering skill and chance games. All scoring is
-// arcade score only: there are no bets, cash-outs or real-money mechanics.
+// Ten casino-style table simulations with complimentary, non-staked chips.
+// No deposits, cash-outs or real-money systems are present.
 class CasinoTableGame final : public MiniGame {
 public:
     explicit CasinoTableGame(int type) : m_type(std::clamp(type, 0, 9)) {}
@@ -3183,7 +3183,7 @@ public:
     const char* hint1() const override { return kHint1[m_type]; }
     const char* hint2() const override { return kHint2[m_type]; }
     std::string status() const override {
-        return "ROUND " + std::to_string(m_round) + " / 10   •   LIVES " + std::to_string(m_lives);
+        return "HAND " + std::to_string(m_round) + " / 10   •   PRACTICE TABLE";
     }
 private:
     static constexpr const char* kNames[10] = {
@@ -3235,10 +3235,10 @@ private:
         if(m_type==6)m_wheelAngle=0;
     }
     void awardRound(int points, bool good, GameContext& c, const char* msg) {
+        // Practice outcomes never risk or deduct complimentary chips.
         if(good){addScore((uint32_t)std::max(0,points));c.audio.play(Sfx::Coin);c.fx.emit(m_area.x+m_area.w*.5f,m_area.y+m_area.h*.48f,30,Gold,260,0.8f,4);popup(m_area.x+m_area.w*.5f,m_area.y+m_area.h*.18f,msg,Gold,34);}
-        else {--m_lives;c.audio.play(Sfx::Miss);addShake(8);popup(m_area.x+m_area.w*.5f,m_area.y+m_area.h*.18f,msg,Red,32);}
+        else {c.audio.play(Sfx::Miss);addShake(4);popup(m_area.x+m_area.w*.5f,m_area.y+m_area.h*.18f,msg,Red,32);}
         m_stage=2;m_timer=0;
-        if(m_lives<=0)finish();
     }
     void nextRound() {
         if(m_round>=10){finish();return;}
@@ -3460,24 +3460,21 @@ uint32_t s6day(){std::time_t t=std::time(nullptr);return t>0?(uint32_t)(t/86400)
 void s6refresh(SaveData& d){uint32_t day=s6day(),week=day/7;if(d.dailyStamp!=day){d.dailyStamp=day;d.dailyProgress=0;d.dailyClaimed=0;}if(d.weeklyStamp!=week){d.weeklyStamp=week;d.weeklyProgress=0;d.weeklyClaimed=0;}}
 void s6unlock(SaveData& d,int id,uint32_t reward){uint32_t b=1u<<id;if(!(d.achievements&b)){d.achievements|=b;d.credits+=reward;}}
 void s6achieve(SaveData& d){uint32_t runs=0,unique=0;for(int i=0;i<10;++i){runs+=d.gamesPlayed[i];if(d.gamesPlayed[i])++unique;}
- if(runs>=1)s6unlock(d,0,20);if(runs>=10)s6unlock(d,1,50);if(runs>=50)s6unlock(d,2,100);if(d.totalScore>=1000)s6unlock(d,3,50);if(d.totalScore>=10000)s6unlock(d,4,150);
+ if(runs>=1)s6unlock(d,0,20);if(runs>=10)s6unlock(d,1,50);if(runs>=50)s6unlock(d,2,100);if(unique>=5)s6unlock(d,3,50);if(unique>=10)s6unlock(d,4,150);
  if(d.level>=5)s6unlock(d,5,100);if(d.level>=10)s6unlock(d,6,250);if(d.launches>=10)s6unlock(d,7,75);if(d.playTimeSec>=3600)s6unlock(d,8,150);if(unique>=10)s6unlock(d,9,300);
- if(d.level>=3)d.themes|=2;if(d.level>=5)d.themes|=4;if(d.level>=10)d.themes|=8;if(d.totalScore>=1000)d.backgrounds|=2;if(d.totalScore>=5000)d.backgrounds|=4;if(d.totalScore>=15000)d.backgrounds|=8;}
+ if(d.level>=3)d.themes|=2;if(d.level>=5)d.themes|=4;if(d.level>=10)d.themes|=8;if(runs>=10)d.backgrounds|=2;if(runs>=25)d.backgrounds|=4;if(runs>=50)d.backgrounds|=8;}
 }
 void GameManager::finishRun() {
     SaveData& d = m_save.data;
-    uint32_t sc = m_game->score();
     s6refresh(d);
     int i = m_index;
     m_res = Results{};
-    m_res.newBest = sc > d.highScores[i];
-    if (m_res.newBest) d.highScores[i] = sc;
-    m_res.best = d.highScores[i];
     d.gamesPlayed[i]++;
-    d.totalScore += sc;
-    d.dailyProgress=std::min(3u,d.dailyProgress+1u);d.weeklyProgress=std::min(10000u,d.weeklyProgress+sc);
-    m_res.xp = 10u + std::min(sc / 20u, 150u);
-    m_res.credits = 5u + std::min(sc / 40u, 100u);
+    d.dailyProgress=std::min(3u,d.dailyProgress+1u);
+    d.weeklyProgress=std::min(25u,d.weeklyProgress+1u);
+    // Flat session rewards; no score chase and no chips are ever staked.
+    m_res.xp = 20u;
+    m_res.credits = 15u;
     d.xp += m_res.xp;
     d.credits += m_res.credits;
     while (d.xp >= xpForNextLevel(d.level) && d.level < 999) {
@@ -3489,8 +3486,8 @@ void GameManager::finishRun() {
     m_res.level = d.level;
     s6achieve(d);m_save.markDirty();m_save.save();
     m_audio.setMusic(true, false);
-    if (m_res.newBest) { m_audio.play(Sfx::NewBest); m_fx.confetti(m_r.width(), 90); }
-    else m_audio.play(Sfx::GameOver);
+    m_fx.confetti(m_r.width(), 45);
+    m_audio.play(Sfx::GameOver);
     if (m_res.leveled) m_audio.playDelayed(Sfx::LevelUp, 1.0f, 1.3f);
     m_state = State::Over;
     m_stateTime = 0;
@@ -3564,8 +3561,7 @@ void GameManager::draw(float time) {
     std::string nm = m_game->name();
     m_r.text(nm, s.x + 20.0f, s.y + 12.0f, fitText(nm.size(), s.w * 0.28f, 22.0f), Palette::Cyan);
     m_r.text(m_game->status(), s.x + 20.0f, s.y + 42.0f, fitText(m_game->status().size(), s.w * 0.30f, 18.0f), Palette::White);
-    m_r.textCentered("SCORE", cx, s.y + 6.0f, 16, {160, 150, 200, 255});
-    m_r.textCentered("CASINO TABLE SESSION", cx, s.y + 26.0f, 24.0f, Palette::Gold, 0.35f);
+    m_r.textCentered("NEON CASINO", cx, s.y + 20.0f, 27.0f, Palette::Gold, 0.45f);
     m_r.text("TABLE " + std::to_string(m_index + 1) + "/10", s.x + s.w - 130.0f, s.y + 26.0f, 20, Palette::Gold);
     m_pauseBtn.draw(m_r, 1.0f, time);
 
@@ -3623,7 +3619,7 @@ Game::~Game() { m_save.saveIfDirty(); }
 bool Game::init() {
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");   // no synthetic mouse from touch -> no double taps
-    if (!m_renderer.init("Neon Arcade Deluxe", 1600, 720)) return false;
+    if (!m_renderer.init("Neon Casino", 1600, 720)) return false;
 
     m_save.load();
     m_save.data.launches++;
@@ -3951,7 +3947,7 @@ void Game::drawProfile(const SDL_FRect& s) {
     for (int i = 0; i < kGameCount; ++i) played += d.gamesPlayed[i];
     char tbuf[32];
     std::snprintf(tbuf, sizeof tbuf, "%02u:%02u:%02u", d.playTimeSec / 3600u, (d.playTimeSec / 60u) % 60u, d.playTimeSec % 60u);
-    const std::string rows[4] = {"ARCADE CREDITS  " + std::to_string(d.credits), "GAMES PLAYED    " + std::to_string(played),
+    const std::string rows[4] = {"TABLE CHIPS     " + std::to_string(d.credits), "TABLE SESSIONS  " + std::to_string(played),
                                  std::string("PLAY TIME       ") + tbuf, "LAUNCHES        " + std::to_string(d.launches)};
     for (int i = 0; i < 4; ++i) m_renderer.text(rows[i], x, y + 170.0f + i * 42.0f, 24, i == 0 ? Palette::Gold : Palette::White);
 }
@@ -4061,11 +4057,11 @@ void Game::draw() {
       m_renderer.textCentered(std::string("THEME: ")+tn[m_previewTheme]+((d.themes&(1u<<m_previewTheme))?" UNLOCKED":" LOCKED"),cx,s.y+s.h-185,18,Palette::Gold);m_renderer.textCentered(std::string("BACKGROUND: ")+bn[m_previewBackground]+((d.backgrounds&(1u<<m_previewBackground))?" UNLOCKED":" LOCKED"),cx,s.y+s.h-123,18,Palette::Purple);
       m_themePrev.draw(m_renderer,1,m_time);m_themeNext.draw(m_renderer,1,m_time);m_bgPrev.draw(m_renderer,1,m_time);m_bgNext.draw(m_renderer,1,m_time);m_themeEquip.draw(m_renderer,1,m_time);m_bgEquip.draw(m_renderer,1,m_time);m_back.draw(m_renderer,1,m_time);
     } else if(m_screen==Screen::Challenges){
-      s6refresh(m_save.data);const SaveData& d=m_save.data;m_renderer.textCentered("DAILY + WEEKLY CHALLENGES",cx,s.y+30,36,Palette::Cyan);m_renderer.textCentered("DAILY: COMPLETE 3 ARCADE RUNS",cx,s.y+145,25,Palette::Gold);m_renderer.textCentered(std::to_string(d.dailyProgress)+" / 3 RUNS",cx,s.y+190,28,Palette::White);
+      s6refresh(m_save.data);const SaveData& d=m_save.data;m_renderer.textCentered("CASINO TABLE CHALLENGES",cx,s.y+30,36,Palette::Cyan);m_renderer.textCentered("DAILY: COMPLETE 3 TABLE SESSIONS",cx,s.y+145,25,Palette::Gold);m_renderer.textCentered(std::to_string(d.dailyProgress)+" / 3 RUNS",cx,s.y+190,28,Palette::White);
       m_renderer.fillRect({cx-220,s.y+230,440,16},{40,34,80,255});m_renderer.gradientRect({cx-220,s.y+230,440.0f*std::min(1.0f,d.dailyProgress/3.0f),16},Palette::Gold,Palette::Cyan);m_dailyClaim.setLabel(d.dailyClaimed?"DAILY CLAIMED":"CLAIM DAILY 100 CREDITS");m_dailyClaim.draw(m_renderer,1,m_time);
-      m_renderer.textCentered("WEEKLY: EARN 10,000 SCORE",cx,s.y+350,25,Palette::Purple);m_renderer.textCentered(std::to_string(d.weeklyProgress)+" / 10000 SCORE",cx,s.y+395,28,Palette::White);m_renderer.fillRect({cx-220,s.y+435,440,16},{40,34,80,255});m_renderer.gradientRect({cx-220,s.y+435,440.0f*std::min(1.0f,d.weeklyProgress/10000.0f),16},Palette::Purple,Palette::Cyan);m_weeklyClaim.setLabel(d.weeklyClaimed?"WEEKLY CLAIMED":"CLAIM WEEKLY 500 CREDITS");m_weeklyClaim.draw(m_renderer,1,m_time);m_back.draw(m_renderer,1,m_time);
+      m_renderer.textCentered("WEEKLY: COMPLETE 25 TABLE SESSIONS",cx,s.y+350,25,Palette::Purple);m_renderer.textCentered(std::to_string(d.weeklyProgress)+" / 25 SESSIONS",cx,s.y+395,28,Palette::White);m_renderer.fillRect({cx-220,s.y+435,440,16},{40,34,80,255});m_renderer.gradientRect({cx-220,s.y+435,440.0f*std::min(1.0f,d.weeklyProgress/25.0f),16},Palette::Purple,Palette::Cyan);m_weeklyClaim.setLabel(d.weeklyClaimed?"WEEKLY CLAIMED":"CLAIM WEEKLY 500 CREDITS");m_weeklyClaim.draw(m_renderer,1,m_time);m_back.draw(m_renderer,1,m_time);
     } else if(m_screen==Screen::Achievements){
-      const SaveData& d=m_save.data;const char* nm[10]={"FIRST RUN","ARCADE REGULAR","ARCADE VETERAN","SCORE HUNTER","SCORE LEGEND","LEVEL FIVE","LEVEL TEN","LOYAL PLAYER","ONE HOUR CLUB","FULL COLLECTION"};const char* ds[10]={"Complete 1 game","Complete 10 games","Complete 50 games","Earn 1,000 score","Earn 10,000 score","Reach level 5","Reach level 10","Launch 10 times","Play for 1 hour","Play all 10 games"};m_renderer.textCentered("ACHIEVEMENTS",cx,s.y+25,38,Palette::Gold);
+      const SaveData& d=m_save.data;const char* nm[10]={"FIRST SESSION","TABLE REGULAR","TABLE VETERAN","TABLE EXPLORER","FULL COLLECTION","LEVEL FIVE","LEVEL TEN","LOYAL PLAYER","ONE HOUR CLUB","ALL TABLES"};const char* ds[10]={"Complete 1 table session","Complete 10 table sessions","Complete 50 table sessions","Visit 5 different tables","Visit all 10 tables","Reach level 5","Reach level 10","Launch 10 times","Play for 1 hour","Play all 10 tables"};m_renderer.textCentered("ACHIEVEMENTS",cx,s.y+25,38,Palette::Gold);
       for(int i=0;i<10;++i){float x=cx-430+(i%2)*440,y=s.y+90+(i/2)*108;bool ok=(d.achievements&(1u<<i))!=0;SDL_FRect r{x,y,420,92};m_renderer.gradientRect(r,ok?Color{34,28,70,245}:Color{15,13,32,230},{8,7,22,240});m_renderer.strokeRect(r,ok?Palette::Gold:Color{75,65,105,255});m_renderer.text(nm[i],x+12,y+10,20,ok?Palette::Gold:Palette::White);m_renderer.text(ds[i],x+12,y+48,15,Palette::White);m_renderer.text(ok?"UNLOCKED":"LOCKED",x+310,y+12,14,ok?Neon::Green:Palette::Purple);}m_back.draw(m_renderer,1,m_time);
     } else if(m_screen==Screen::Statistics){
       const SaveData& d=m_save.data;uint32_t runs=0,best=0;for(int i=0;i<10;++i){runs+=d.gamesPlayed[i];best=std::max(best,d.highScores[i]);}char tb[32];std::snprintf(tb,sizeof tb,"%02u:%02u:%02u",d.playTimeSec/3600u,(d.playTimeSec/60u)%60u,d.playTimeSec%60u);m_renderer.textCentered("CASINO STATISTICS",cx,s.y+25,38,Palette::Cyan);
